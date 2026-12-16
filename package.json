@@ -1,5 +1,5 @@
 {
-  "name": "mcpshield",
+  "name": "@nexhigh/mcpshield",
   "version": "0.1.0",
   "description": "npm audit for your MCP servers - static supply-chain and credential audit for MCP configs. Never executes a server.",
   "type": "module",
