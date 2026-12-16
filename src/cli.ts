@@ -1,0 +1,150 @@
+#!/usr/bin/env node
+/**
+ * mcpshield - static audit for MCP server configs.
+ *
+ * Reads configuration files only. It never installs, starts or contacts an MCP
+ * server: no command from a config is executed, no URL is fetched.
+ */
+
+import { existsSync, readFileSync, statSync } from "node:fs";
+import { resolve } from "node:path";
+import { parseArgs } from "node:util";
+
+import { discoverConfigs } from "./discover.ts";
+import { parseConfigText } from "./config.ts";
+import { audit, exitCodeFor } from "./audit.ts";
+import { renderJson, renderText, type RenderOptions } from "./report.ts";
+import { parseSeverity } from "./severity.ts";
+import { VERSION } from "./version.ts";
+import type { ConfigError, ConfigFile } from "./types.ts";
+
+const USAGE = `mcpshield ${VERSION} - static audit for MCP server configs
+
+Usage:
+  mcpshield [path] [--json] [--min-severity <level>] [--fix-hints]
+
+  path                 File or directory to audit. Defaults to auto-discovery
+                       in the current directory.
+
+Options:
+  --json               Machine-readable JSON output
+  --min-severity       Only show findings at or above: info, low, medium, high, critical
+  --fix-hints          Show a remediation hint under each finding
+  -h, --help           Show this help
+  -v, --version        Print the version
+
+Discovers:
+  claude_desktop_config.json, .mcp.json, opencode.json, opencode.jsonc,
+  .cursor/mcp.json, .vscode/mcp.json, .windsurf/mcp.json, mcp.json
+
+Exit codes:
+  0  no high or critical findings
+  1  at least one high or critical finding
+  2  usage error, or a config could not be read/parsed
+
+mcpshield is a static analyzer. It never runs, installs or connects to a
+server: commands in configs are inspected as text, URLs are never fetched.`;
+
+interface CliOptions extends RenderOptions {
+  json: boolean;
+}
+
+function fail(message: string): number {
+  process.stderr.write(`mcpshield: ${message}\n\n${USAGE}\n`);
+  return 2;
+}
+
+function main(argv: string[]): number {
+  let parsed;
+  try {
+    parsed = parseArgs({
+      args: argv,
+      allowPositionals: true,
+      strict: true,
+      options: {
+        json: { type: "boolean" },
+        "min-severity": { type: "string" },
+        "fix-hints": { type: "boolean" },
+        help: { type: "boolean", short: "h" },
+        version: { type: "boolean", short: "v" },
+      },
+    });
+  } catch (error) {
+    return fail(error instanceof Error ? error.message : String(error));
+  }
+
+  const { values, positionals } = parsed;
+
+  if (values.help) {
+    process.stdout.write(`${USAGE}\n`);
+    return 0;
+  }
+  if (values.version) {
+    process.stdout.write(`${VERSION}\n`);
+    return 0;
+  }
+  if (positionals.length > 1) {
+    return fail("expected at most one path");
+  }
+
+  const minSeverity = parseSeverity(values["min-severity"] ?? "info");
+  if (!minSeverity) {
+    return fail(
+      `unknown severity "${values["min-severity"]}" (expected info, low, medium, high or critical)`,
+    );
+  }
+
+  const explicitPath = positionals.length === 1;
+  const target = explicitPath ? resolve(positionals[0]!) : process.cwd();
+  if (!existsSync(target)) {
+    return fail(`path not found: ${target}`);
+  }
+
+  let stats;
+  try {
+    stats = statSync(target);
+  } catch (error) {
+    return fail(
+      `could not read ${target}: ${error instanceof Error ? error.message : String(error)}`,
+    );
+  }
+
+  let files: string[];
+  if (stats.isFile()) files = [target];
+  else if (stats.isDirectory()) files = discoverConfigs(target);
+  else return fail(`not a file or directory: ${target}`);
+
+  const options: CliOptions = {
+    json: values.json ?? false,
+    cwd: process.cwd(),
+    minSeverity,
+    fixHints: values["fix-hints"] ?? false,
+    color: Boolean(process.stdout.isTTY) && !("NO_COLOR" in process.env),
+  };
+
+  if (files.length === 0) {
+    if (explicitPath) return fail(`no MCP config files found under ${target}`);
+    const empty = audit([], { cwd: process.cwd() });
+    process.stdout.write(
+      `${options.json ? renderJson(empty, options) : renderText(empty, options)}\n`,
+    );
+    return 0;
+  }
+
+  const configs: ConfigFile[] = [];
+  const errors: ConfigError[] = [];
+  for (const file of files) {
+    try {
+      configs.push(parseConfigText(readFileSync(file, "utf8"), file));
+    } catch (error) {
+      errors.push({ file, message: error instanceof Error ? error.message : String(error) });
+    }
+  }
+
+  const result = audit(configs, { cwd: process.cwd(), errors });
+  const rendered = options.json ? renderJson(result, options) : renderText(result, options);
+  process.stdout.write(`${rendered}\n`);
+  return exitCodeFor(result);
+}
+
+process.exitCode = main(process.argv.slice(2));

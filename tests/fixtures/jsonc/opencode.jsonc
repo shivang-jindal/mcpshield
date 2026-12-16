@@ -1,0 +1,13 @@
+{
+  // opencode-style config: comments and trailing commas are legal JSONC.
+  "$schema": "https://opencode.ai/config.json",
+  "mcp": {
+    "servers": {
+      "local-tools": {
+        // opencode uses `environment`, mcpshield treats it as `env`.
+        "command": ["npx", "-y", "some-mcp@1.0.0", "--root", "./workspace"],
+        "environment": { "LOG_LEVEL": "debug" },
+      },
+    },
+  },
+}

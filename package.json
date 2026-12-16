@@ -1,0 +1,44 @@
+{
+  "name": "mcpshield",
+  "version": "0.1.0",
+  "description": "npm audit for your MCP servers - static supply-chain and credential audit for MCP configs. Never executes a server.",
+  "type": "module",
+  "license": "MIT",
+  "bin": {
+    "mcpshield": "./bin/mcpshield.js"
+  },
+  "files": [
+    "bin/",
+    "src/",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "scripts": {
+    "test": "node --test tests/*.test.ts",
+    "audit": "node src/cli.ts",
+    "ci": "node --test tests/*.test.ts && node src/cli.ts --help"
+  },
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "security",
+    "audit",
+    "supply-chain",
+    "secrets",
+    "static-analysis",
+    "cli",
+    "typescript",
+    "zero-dependencies"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/shivang-jindal/mcpshield.git"
+  },
+  "homepage": "https://github.com/shivang-jindal/mcpshield#readme",
+  "bugs": {
+    "url": "https://github.com/shivang-jindal/mcpshield/issues"
+  }
+}
