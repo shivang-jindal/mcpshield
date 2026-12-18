@@ -14,14 +14,14 @@ import { discoverConfigs } from "./discover.ts";
 import { parseConfigText } from "./config.ts";
 import { audit, exitCodeFor } from "./audit.ts";
 import { renderJson, renderText, type RenderOptions } from "./report.ts";
-import { parseSeverity } from "./severity.ts";
+import { FAIL_SEVERITY, parseSeverity } from "./severity.ts";
 import { VERSION } from "./version.ts";
 import type { ConfigError, ConfigFile } from "./types.ts";
 
 const USAGE = `mcpshield ${VERSION} - static audit for MCP server configs
 
 Usage:
-  mcpshield [path] [--json] [--min-severity <level>] [--fix-hints]
+  mcpshield [path] [--json] [--min-severity <level>] [--fail-on <level>] [--fix-hints]
 
   path                 File or directory to audit. Defaults to auto-discovery
                        in the current directory.
@@ -29,6 +29,7 @@ Usage:
 Options:
   --json               Machine-readable JSON output
   --min-severity       Only show findings at or above: info, low, medium, high, critical
+  --fail-on            Exit 1 at or above this severity (default: high)
   --fix-hints          Show a remediation hint under each finding
   -h, --help           Show this help
   -v, --version        Print the version
@@ -64,6 +65,7 @@ function main(argv: string[]): number {
       options: {
         json: { type: "boolean" },
         "min-severity": { type: "string" },
+        "fail-on": { type: "string" },
         "fix-hints": { type: "boolean" },
         help: { type: "boolean", short: "h" },
         version: { type: "boolean", short: "v" },
@@ -94,6 +96,13 @@ function main(argv: string[]): number {
     );
   }
 
+  const failOn = parseSeverity(values["fail-on"] ?? FAIL_SEVERITY);
+  if (!failOn) {
+    return fail(
+      `unknown severity "${values["fail-on"]}" for --fail-on (expected info, low, medium, high or critical)`,
+    );
+  }
+
   const explicitPath = positionals.length === 1;
   const target = explicitPath ? resolve(positionals[0]!) : process.cwd();
   if (!existsSync(target)) {
@@ -118,6 +127,7 @@ function main(argv: string[]): number {
     json: values.json ?? false,
     cwd: process.cwd(),
     minSeverity,
+    failOn,
     fixHints: values["fix-hints"] ?? false,
     color: Boolean(process.stdout.isTTY) && !("NO_COLOR" in process.env),
   };
@@ -144,7 +154,7 @@ function main(argv: string[]): number {
   const result = audit(configs, { cwd: process.cwd(), errors });
   const rendered = options.json ? renderJson(result, options) : renderText(result, options);
   process.stdout.write(`${rendered}\n`);
-  return exitCodeFor(result);
+  return exitCodeFor(result, failOn);
 }
 
 process.exitCode = main(process.argv.slice(2));

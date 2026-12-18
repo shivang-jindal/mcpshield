@@ -3,7 +3,7 @@ import { displayPath } from "./paths.ts";
 import { redactText } from "./rules/secrets.ts";
 import { invocation } from "./rules/helpers.ts";
 import { exitCodeFor } from "./audit.ts";
-import { rank, SEVERITIES } from "./severity.ts";
+import { FAIL_SEVERITY, rank, SEVERITIES } from "./severity.ts";
 import { VERSION } from "./version.ts";
 
 export interface RenderOptions {
@@ -12,6 +12,8 @@ export interface RenderOptions {
   fixHints: boolean;
   /** ANSI color. The CLI enables it only for a TTY without NO_COLOR. */
   color: boolean;
+  /** Severity that makes the exit code 1. Defaults to high. */
+  failOn?: Severity;
 }
 
 const ANSI: Record<Severity, string> = {
@@ -174,9 +176,10 @@ export function renderText(result: AuditResult, options: RenderOptions): string 
     `${plural(result.summary.findings, "finding")} in ${result.summary.filesWithFindings} of ${plural(result.summary.files, "config")} (${plural(result.summary.servers, "server")})`,
   );
 
-  const code = exitCodeFor(result);
-  if (code === 0) lines.push("exit 0 - no high or critical findings");
-  else if (code === 1) lines.push("exit 1 - at least one high or critical finding");
+  const code = exitCodeFor(result, options.failOn);
+  if (code === 0) lines.push(`exit 0 - no findings at or above ${options.failOn ?? FAIL_SEVERITY}`);
+  else if (code === 1)
+    lines.push(`exit 1 - at least one finding at or above ${options.failOn ?? FAIL_SEVERITY}`);
   else lines.push(`exit 2 - ${plural(result.errors.length, "config")} could not be audited`);
 
   return lines.join("\n");
@@ -220,7 +223,8 @@ export function renderJson(result: AuditResult, options: RenderOptions): string 
     })),
     summary: {
       ...result.summary,
-      exitCode: exitCodeFor(result),
+      failOn: options.failOn ?? FAIL_SEVERITY,
+      exitCode: exitCodeFor(result, options.failOn),
       shownFindings: visible.length,
     },
   };

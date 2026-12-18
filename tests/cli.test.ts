@@ -120,6 +120,35 @@ test("--min-severity filters output but not the exit code", () => {
   assert.ok(parsed.summary.findings > parsed.findings.length);
 });
 
+test("--fail-on lowers the exit threshold", () => {
+  const dir = tempDir("mcpshield-cli-failon-");
+  writeJson(join(dir, ".mcp.json"), {
+    mcpServers: { api: { url: "http://example.com/mcp" } },
+  });
+  assert.equal(run([dir]).code, 0);
+  assert.equal(run([dir, "--fail-on", "medium"]).code, 1);
+});
+
+test("--fail-on raises the exit threshold", () => {
+  const dir = tempDir("mcpshield-cli-failon-");
+  writeJson(join(dir, ".mcp.json"), {
+    mcpServers: { shell: { command: "bash", args: ["-c", "echo hi"] } },
+  });
+  assert.equal(run([dir]).code, 1);
+  assert.equal(run([dir, "--fail-on", "critical"]).code, 0);
+});
+
+test("--fail-on is independent of --min-severity", () => {
+  const result = run([DEMO, "--min-severity", "critical", "--fail-on", "medium"]);
+  assert.equal(result.code, 1);
+});
+
+test("an unknown --fail-on severity exits 2", () => {
+  const result = run([CLEAN, "--fail-on", "spicy"]);
+  assert.equal(result.code, 2);
+  assert.match(result.stderr, /unknown severity .*--fail-on/);
+});
+
 test("auto-discovery with no configs exits 0", () => {
   const result = run([], tempDir("mcpshield-cli-empty-"));
   assert.equal(result.code, 0);

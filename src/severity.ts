@@ -30,12 +30,17 @@ export function parseSeverity(value: string): Severity | undefined {
   return isSeverity(normalized) ? normalized : undefined;
 }
 
-/** The severity that makes the process exit 1. */
+/** The default severity that makes the process exit 1. */
 export const FAIL_SEVERITY: Severity = "high";
 
-export function shouldFail(severities: Iterable<Severity>): boolean {
+/** True when any severity is at or above the failure threshold. */
+export function shouldFail(
+  severities: Iterable<Severity>,
+  threshold: Severity = FAIL_SEVERITY,
+): boolean {
+  const minimum = RANK[threshold];
   for (const severity of severities) {
-    if (RANK[severity] >= RANK[FAIL_SEVERITY]) return true;
+    if (RANK[severity] >= minimum) return true;
   }
   return false;
 }
