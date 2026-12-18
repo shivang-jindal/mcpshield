@@ -43,6 +43,13 @@ test("negation re-includes a file", () => {
   assert.equal(isIgnored(root, join(root, "sub", "keep.json")), false);
 });
 
+test("a file inside an ignored directory cannot be re-included", () => {
+  const root = repo();
+  write(join(root, ".gitignore"), "secrets/\n!secrets/keep.json\n");
+  assert.equal(isIgnored(root, join(root, "secrets", "mcp.json")), true);
+  assert.equal(isIgnored(root, join(root, "secrets", "keep.json")), true);
+});
+
 test("nested .gitignore files are applied relative to their directory", () => {
   const root = repo();
   write(join(root, ".gitignore"), "");

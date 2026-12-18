@@ -177,10 +177,18 @@ export function isIgnored(repo: string, file: string): boolean {
   targets.push({ path: rel, isDir: false });
 
   let ignored = false;
+  let parentIgnored = false;
   for (const target of targets) {
-    for (const rule of rules) {
-      if (ruleMatches(rule, target.path, target.isDir)) ignored = !rule.negate;
+    // git never descends into an excluded directory, so nothing inside it can
+    // be re-included by a later negation.
+    let state = parentIgnored;
+    if (!parentIgnored) {
+      for (const rule of rules) {
+        if (ruleMatches(rule, target.path, target.isDir)) state = !rule.negate;
+      }
     }
+    ignored = state;
+    if (target.isDir) parentIgnored = state;
   }
   return ignored;
 }
