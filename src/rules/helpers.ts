@@ -7,27 +7,31 @@ export interface RuleContext {
   cwd: string;
 }
 
-export interface Rule {
+/** Everything a rule says about itself, independent of any one finding. */
+export interface RuleMeta {
   id: string;
   severity: Severity;
   title: string;
+  /** What the rule catches, in prose. Shown by `--explain`. */
+  description: string;
+  /** General remediation advice. Shown by `--explain` and in SARIF help. */
+  remediation: string;
+}
+
+export interface Rule extends RuleMeta {
   run(ctx: RuleContext): Finding[];
 }
 
 /** Build a rule that inspects each server independently. */
 export function serverRule(
-  id: string,
-  severity: Severity,
-  title: string,
+  meta: RuleMeta,
   check: (server: McpServer) => FindingDraft[],
 ): Rule {
   return {
-    id,
-    severity,
-    title,
+    ...meta,
     run({ servers }) {
       return servers.flatMap((server) =>
-        check(server).map((draft) => ({ rule: id, severity, ...draft })),
+        check(server).map((draft) => ({ rule: meta.id, severity: meta.severity, ...draft })),
       );
     },
   };

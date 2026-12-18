@@ -15,6 +15,7 @@ import { parseConfigText } from "./config.ts";
 import { audit, exitCodeFor, withFindings } from "./audit.ts";
 import { applyPolicy, parsePolicy } from "./policy.ts";
 import { applyBaseline, readBaseline, writeBaseline } from "./baseline.ts";
+import { ALL_RULES } from "./rules/index.ts";
 import { renderJson, renderText, type RenderOptions } from "./report.ts";
 import { FAIL_SEVERITY, parseSeverity } from "./severity.ts";
 import { VERSION } from "./version.ts";
@@ -36,6 +37,7 @@ Options:
   --policy <file>      Policy file with per-rule severity overrides and failOn
   --baseline <file>    Suppress findings recorded in a baseline file
   --write-baseline     Replace the --baseline file with the current findings
+  --explain <rule>     Explain what a rule catches and how to fix it
   --fix-hints          Show a remediation hint under each finding
   -h, --help           Show this help
   -v, --version        Print the version
@@ -61,6 +63,43 @@ function fail(message: string): number {
   return 2;
 }
 
+/** `--explain <rule>`: print one rule's documentation. */
+function explain(id: string, json: boolean): number {
+  const rule = ALL_RULES.find((entry) => entry.id.toLowerCase() === id.trim().toLowerCase());
+  if (!rule) {
+    process.stderr.write(
+      `mcpshield: unknown rule "${id}" (known: ${ALL_RULES.map((entry) => entry.id).join(", ")})\n`,
+    );
+    return 2;
+  }
+
+  if (json) {
+    process.stdout.write(
+      `${JSON.stringify(
+        {
+          tool: "mcpshield",
+          version: VERSION,
+          rule: {
+            id: rule.id,
+            severity: rule.severity,
+            title: rule.title,
+            description: rule.description,
+            remediation: rule.remediation,
+          },
+        },
+        null,
+        2,
+      )}\n`,
+    );
+    return 0;
+  }
+
+  process.stdout.write(
+    `${rule.id}  ${rule.title}\nseverity: ${rule.severity}\n\n${rule.description}\n\nFix: ${rule.remediation}\n`,
+  );
+  return 0;
+}
+
 function main(argv: string[]): number {
   let parsed;
   try {
@@ -75,6 +114,7 @@ function main(argv: string[]): number {
         policy: { type: "string" },
         baseline: { type: "string" },
         "write-baseline": { type: "boolean" },
+        explain: { type: "string" },
         "fix-hints": { type: "boolean" },
         help: { type: "boolean", short: "h" },
         version: { type: "boolean", short: "v" },
@@ -93,6 +133,9 @@ function main(argv: string[]): number {
   if (values.version) {
     process.stdout.write(`${VERSION}\n`);
     return 0;
+  }
+  if (values.explain !== undefined) {
+    return explain(values.explain, values.json ?? false);
   }
   if (positionals.length > 1) {
     return fail("expected at most one path");

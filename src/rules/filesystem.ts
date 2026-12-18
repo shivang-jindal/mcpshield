@@ -105,12 +105,22 @@ function broadPaths(server: McpServer): string[] {
   return [...new Set(found)];
 }
 
-export const MCP005 = serverRule("MCP005", "high", "Dangerously broad filesystem access", (server) =>
-  broadPaths(server).map((path) =>
-    draft(
-      server,
-      `grants write access to ${path} - that is the filesystem root or your home directory`,
-      "scope the write path to a project directory (e.g. ./data), and keep the server read-only where possible",
+export const MCP005 = serverRule(
+  {
+    id: "MCP005",
+    severity: "high",
+    title: "Dangerously broad filesystem access",
+    description:
+      "A filesystem-capable server is granted write access to /, a drive root, or a user's home directory, so one compromised tool call reaches every writable file.",
+    remediation:
+      "Scope write access to a project directory (e.g. ./data), and keep the server read-only where possible.",
+  },
+  (server) =>
+    broadPaths(server).map((path) =>
+      draft(
+        server,
+        `grants write access to ${path} - that is the filesystem root or your home directory`,
+        "scope the write path to a project directory (e.g. ./data), and keep the server read-only where possible",
+      ),
     ),
-  ),
 );

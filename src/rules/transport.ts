@@ -38,42 +38,63 @@ function parseUrl(server: McpServer): URL | undefined {
   }
 }
 
-export const MCP003 = serverRule("MCP003", "medium", "Plaintext remote transport", (server) => {
-  const url = server.url?.trim().toLowerCase();
-  if (!url) return [];
-  if (url.startsWith("http://")) {
-    return [
-      draft(
-        server,
-        "remote MCP uses plaintext http:// - traffic, headers and tokens are readable on the wire",
-        "use https:// (or wss://) and terminate TLS at the server",
-      ),
-    ];
-  }
-  if (url.startsWith("ws://")) {
-    return [
-      draft(
-        server,
-        "remote MCP uses plaintext ws:// - messages and credentials are readable on the wire",
-        "use wss:// instead",
-      ),
-    ];
-  }
-  return [];
-});
+export const MCP003 = serverRule(
+  {
+    id: "MCP003",
+    severity: "medium",
+    title: "Plaintext remote transport",
+    description:
+      "A remote MCP endpoint uses http:// or ws://, so headers, tokens and tool traffic travel unencrypted.",
+    remediation: "Use https:// (or wss://) and terminate TLS at the server.",
+  },
+  (server) => {
+    const url = server.url?.trim().toLowerCase();
+    if (!url) return [];
+    if (url.startsWith("http://")) {
+      return [
+        draft(
+          server,
+          "remote MCP uses plaintext http:// - traffic, headers and tokens are readable on the wire",
+          "use https:// (or wss://) and terminate TLS at the server",
+        ),
+      ];
+    }
+    if (url.startsWith("ws://")) {
+      return [
+        draft(
+          server,
+          "remote MCP uses plaintext ws:// - messages and credentials are readable on the wire",
+          "use wss:// instead",
+        ),
+      ];
+    }
+    return [];
+  },
+);
 
-export const MCP008 = serverRule("MCP008", "info", "Remote points at a private host", (server) => {
-  const url = parseUrl(server);
-  if (!url) return [];
-  if (!isPrivateHost(url.hostname)) return [];
-  return [
-    draft(
-      server,
-      `remote MCP points at a private address (${url.hostname}) - fine for local dev, unexpected in a shared config`,
-      "if this config is shared, point it at a public hostname; keep localhost endpoints in a personal, gitignored config",
-    ),
-  ];
-});
+export const MCP008 = serverRule(
+  {
+    id: "MCP008",
+    severity: "info",
+    title: "Remote points at a private host",
+    description:
+      "The remote endpoint points at localhost, a private address range or an internal hostname. Fine for local development, surprising in a shared config.",
+    remediation:
+      "If this config is shared, point it at a public hostname; keep localhost endpoints in a personal, gitignored config.",
+  },
+  (server) => {
+    const url = parseUrl(server);
+    if (!url) return [];
+    if (!isPrivateHost(url.hostname)) return [];
+    return [
+      draft(
+        server,
+        `remote MCP points at a private address (${url.hostname}) - fine for local dev, unexpected in a shared config`,
+        "if this config is shared, point it at a public hostname; keep localhost endpoints in a personal, gitignored config",
+      ),
+    ];
+  },
+);
 
 /** Env vars that weaken TLS/code-loading guarantees, with a human reason. */
 function suspiciousEnv(server: McpServer): Array<{ key: string; reason: string }> {
@@ -103,9 +124,15 @@ function suspiciousEnv(server: McpServer): Array<{ key: string; reason: string }
 }
 
 export const MCP010 = serverRule(
-  "MCP010",
-  "medium",
-  "TLS verification disabled or code injection env",
+  {
+    id: "MCP010",
+    severity: "medium",
+    title: "TLS verification disabled or code injection env",
+    description:
+      "Environment variables disable TLS certificate verification or inject native libraries and extra code into the server process.",
+    remediation:
+      "Remove the variable; if a private CA is needed use NODE_EXTRA_CA_CERTS instead of disabling verification.",
+  },
   (server) => {
     const findings = suspiciousEnv(server).map(({ key, reason }) =>
       draft(

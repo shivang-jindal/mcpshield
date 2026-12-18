@@ -143,12 +143,22 @@ export function detectSecrets(server: McpServer): SecretHit[] {
   });
 }
 
-export const MCP004 = serverRule("MCP004", "high", "Plaintext secret in config", (server) =>
-  detectSecrets(server).map((hit) =>
-    draft(
-      server,
-      `plaintext ${hit.label} in ${hit.location} (${hit.masked})`,
-      "reference an environment variable or a secret manager instead; rotate the credential if this file was ever shared or committed",
+export const MCP004 = serverRule(
+  {
+    id: "MCP004",
+    severity: "high",
+    title: "Plaintext secret in config",
+    description:
+      "A credential (API key, cloud token, bearer header, password...) is written in plaintext into a config file that gets copied, synced and committed.",
+    remediation:
+      "Reference an environment variable or a secret manager instead; rotate the credential if this file was ever shared or committed.",
+  },
+  (server) =>
+    detectSecrets(server).map((hit) =>
+      draft(
+        server,
+        `plaintext ${hit.label} in ${hit.location} (${hit.masked})`,
+        "reference an environment variable or a secret manager instead; rotate the credential if this file was ever shared or committed",
+      ),
     ),
-  ),
 );

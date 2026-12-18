@@ -14,6 +14,10 @@ export const MCP007: Rule = {
   id: "MCP007",
   severity: "high",
   title: "Config with a secret is committable",
+  description:
+    "The config contains a plaintext secret and sits in a git repository that does not ignore it: one `git add .` away from being published.",
+  remediation:
+    "Add the config to .gitignore (or .git/info/exclude), replace the secret with an environment reference, and rotate anything that may have leaked.",
   run({ configs }: RuleContext): Finding[] {
     const findings: Finding[] = [];
     const seen = new Set<string>();
@@ -66,6 +70,9 @@ export const MCP009: Rule = {
   id: "MCP009",
   severity: "low",
   title: "Duplicate server with a different command",
+  description:
+    "The same server name is defined with a different command or URL in different configs, so which client loads which file changes what actually runs.",
+  remediation: "Give each variant a distinct name, or keep one definition in a shared config.",
   run({ servers, cwd }: RuleContext): Finding[] {
     const byName = new Map<string, McpServer[]>();
     for (const server of servers) {

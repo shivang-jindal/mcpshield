@@ -139,8 +139,14 @@ function check(server: McpServer): FindingDraft[] {
 }
 
 export const MCP001 = serverRule(
-  "MCP001",
-  "medium",
-  "Unpinned package",
+  {
+    id: "MCP001",
+    severity: "medium",
+    title: "Unpinned package",
+    description:
+      "A package runner (npx, bunx or uvx) is asked to fetch a package without an exact version, so the same config can execute different code tomorrow.",
+    remediation:
+      "Pin an exact version (pkg@1.2.3 or pkg==1.2.3), or install the package locally and run its binary.",
+  },
   check,
 );

@@ -41,6 +41,37 @@ test("--version prints the package version", () => {
   assert.equal(result.stdout.trim(), VERSION);
 });
 
+test("--explain prints a rule's documentation", () => {
+  const result = run(["--explain", "MCP006"]);
+  assert.equal(result.code, 0);
+  assert.match(result.stdout, /MCP006 {2}Remote code piped into a shell/);
+  assert.match(result.stdout, /severity: critical/);
+  assert.match(result.stdout, /Fix: /);
+});
+
+test("--explain is case-insensitive", () => {
+  assert.match(run(["--explain", "mcp004"]).stdout, /MCP004/);
+});
+
+test("--explain --json emits a structured rule", () => {
+  const result = run(["--explain", "MCP008", "--json"]);
+  assert.equal(result.code, 0);
+  const parsed = JSON.parse(result.stdout) as {
+    rule: { id: string; severity: string; description: string; remediation: string };
+  };
+  assert.equal(parsed.rule.id, "MCP008");
+  assert.equal(parsed.rule.severity, "info");
+  assert.ok(parsed.rule.description.length > 0);
+  assert.ok(parsed.rule.remediation.length > 0);
+});
+
+test("--explain with an unknown rule exits 2 and lists the known ones", () => {
+  const result = run(["--explain", "MCP999"]);
+  assert.equal(result.code, 2);
+  assert.match(result.stderr, /unknown rule "MCP999"/);
+  assert.match(result.stderr, /MCP001/);
+});
+
 test("the published bin entry runs through the loader", () => {
   const result = runBin(["--version"]);
   assert.equal(result.code, 0);

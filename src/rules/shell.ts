@@ -64,28 +64,50 @@ function remoteExecReason(server: McpServer): string | undefined {
   return undefined;
 }
 
-export const MCP002 = serverRule("MCP002", "high", "Shell interpolation", (server) => {
-  const reason = interpolationReason(server);
-  return reason
-    ? [
-        draft(
-          server,
-          reason,
-          "pass arguments as an array (args: [...]) and invoke the binary directly; avoid sh -c / cmd /c wrappers",
-        ),
-      ]
-    : [];
-});
+export const MCP002 = serverRule(
+  {
+    id: "MCP002",
+    severity: "high",
+    title: "Shell interpolation",
+    description:
+      "The server is launched through a shell that executes a string (sh -c, cmd /c, powershell -Command), or a shell argument contains command substitution. A quoting bug turns a config value into arbitrary code execution.",
+    remediation:
+      "Pass arguments as an array (args: [...]) and invoke the binary directly; avoid sh -c / cmd /c wrappers.",
+  },
+  (server) => {
+    const reason = interpolationReason(server);
+    return reason
+      ? [
+          draft(
+            server,
+            reason,
+            "pass arguments as an array (args: [...]) and invoke the binary directly; avoid sh -c / cmd /c wrappers",
+          ),
+        ]
+      : [];
+  },
+);
 
-export const MCP006 = serverRule("MCP006", "critical", "Remote code piped into a shell", (server) => {
-  const reason = remoteExecReason(server);
-  return reason
-    ? [
-        draft(
-          server,
-          reason,
-          "download, verify a checksum or signature, then run a pinned local file; never pipe the network into an interpreter",
-        ),
-      ]
-    : [];
-});
+export const MCP006 = serverRule(
+  {
+    id: "MCP006",
+    severity: "critical",
+    title: "Remote code piped into a shell",
+    description:
+      "A download is piped straight into an interpreter, or PowerShell is handed a base64 payload: install-and-run with no version, hash or signature in between.",
+    remediation:
+      "Download, verify a checksum or signature, then run a pinned local file; never pipe the network into an interpreter.",
+  },
+  (server) => {
+    const reason = remoteExecReason(server);
+    return reason
+      ? [
+          draft(
+            server,
+            reason,
+            "download, verify a checksum or signature, then run a pinned local file; never pipe the network into an interpreter",
+          ),
+        ]
+      : [];
+  },
+);
