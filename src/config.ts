@@ -42,6 +42,7 @@ export interface ServerEntry {
  * - `servers`         VS Code (`.vscode/mcp.json`)
  * - `mcp.servers`     opencode, per the documented shape
  * - `mcp.<name>`      opencode's flat server map (when `mcp.servers` is absent)
+ * - `context_servers` Zed (`context_servers` in `.zed/settings.json`)
  *
  * A document may contain several; all are returned.
  */
@@ -49,15 +50,18 @@ export function extractServerEntries(doc: unknown): ServerEntry[] {
   if (!isRecord(doc)) return [];
 
   const entries: ServerEntry[] = [];
-  const addMap = (map: unknown, source: string): void => {
+  const addMap = (map: unknown, source: string, onlyServers = false): void => {
     if (!isRecord(map)) return;
     for (const [name, value] of Object.entries(map)) {
+      if (onlyServers && !looksLikeServer(value)) continue;
       entries.push({ name, source, value });
     }
   };
 
   addMap(doc.mcpServers, "mcpServers");
   addMap(doc.servers, "servers");
+  // Zed's map also holds extension-provided servers, which have no command to audit.
+  addMap(doc.context_servers, "context_servers", true);
 
   if (isRecord(doc.mcp)) {
     if (isRecord(doc.mcp.servers)) {
@@ -77,9 +81,15 @@ export function extractServerEntries(doc: unknown): ServerEntry[] {
   return entries;
 }
 
+/** A config entry with something to run or connect to. */
+function looksLikeServer(value: unknown): boolean {
+  return isRecord(value) && ("command" in value || "url" in value);
+}
+
 /**
  * Normalize one raw entry into a server. Handles command arrays (opencode),
- * `environment` as an alias of `env`, and string-or-array args.
+ * command objects (older Zed: `{ path, args, env }`), `environment` as an
+ * alias of `env`, and string-or-array args.
  */
 export function toServer(
   file: string,
@@ -99,6 +109,17 @@ export function toServer(
     const parts = stringList(entry.value.command);
     command = parts[0];
     args = parts.slice(1);
+  } else if (isRecord(entry.value.command)) {
+    const spec = entry.value.command;
+    command =
+      typeof spec.path === "string"
+        ? spec.path
+        : typeof spec.command === "string"
+          ? spec.command
+          : undefined;
+    args = stringList(spec.args);
+    if (args.length === 0) args = stringList(entry.value.args);
+    Object.assign(env, stringRecord(spec.env));
   } else if (typeof entry.value.command === "string") {
     command = entry.value.command;
     args = stringList(entry.value.args);

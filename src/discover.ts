@@ -1,5 +1,5 @@
 import { readdirSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { join, relative, resolve, sep } from "node:path";
 
 /**
  * File names mcpshield treats as MCP configs. The directory does not matter:
@@ -12,7 +12,17 @@ export const CONFIG_NAMES: ReadonlySet<string> = new Set([
   "opencode.json",
   "opencode.jsonc",
   "mcp.json",
+  "mcp_config.json",
+  "mcp_settings.json",
+  "cline_mcp_settings.json",
 ]);
+
+/**
+ * Paths relative to the discovery root, for config files whose name is too
+ * generic to match anywhere (`settings.json` is everywhere; `.zed/settings.json`
+ * is Zed's project MCP config).
+ */
+export const CONFIG_PATHS: ReadonlySet<string> = new Set([".zed/settings.json"]);
 
 /** Directories that never contain a config worth auditing and can be huge. */
 const SKIP_DIRS: ReadonlySet<string> = new Set([
@@ -66,8 +76,10 @@ export function discoverConfigs(root: string, options: DiscoverOptions = {}): st
       if (entry.isDirectory()) {
         if (SKIP_DIRS.has(entry.name)) continue;
         walk(join(dir, entry.name), depth + 1);
-      } else if (entry.isFile() && CONFIG_NAMES.has(entry.name)) {
-        found.push(join(dir, entry.name));
+      } else if (entry.isFile()) {
+        const file = join(dir, entry.name);
+        const rel = relative(base, file).split(sep).join("/");
+        if (CONFIG_NAMES.has(entry.name) || CONFIG_PATHS.has(rel)) found.push(file);
       }
     }
   };

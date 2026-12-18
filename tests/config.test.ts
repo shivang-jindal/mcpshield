@@ -53,6 +53,55 @@ test("parses VS Code top-level servers", () => {
   assert.equal(config.servers[0]!.source, "servers");
 });
 
+test("parses Zed context_servers", () => {
+  const config = parseConfigText(
+    JSON.stringify({
+      context_servers: {
+        demo: { source: "custom", command: "npx", args: ["-y", "pkg"], env: { A: "1" } },
+      },
+    }),
+    FILE,
+  );
+  assert.equal(config.servers.length, 1);
+  assert.equal(config.servers[0]!.source, "context_servers");
+  assert.equal(config.servers[0]!.command, "npx");
+  assert.deepEqual(config.servers[0]!.args, ["-y", "pkg"]);
+});
+
+test("skips extension-provided context servers without a command", () => {
+  const config = parseConfigText(
+    JSON.stringify({
+      context_servers: {
+        ext: { source: "extension", extension_id: "some-extension" },
+        custom: { source: "custom", command: "node", args: ["x.js"] },
+      },
+    }),
+    FILE,
+  );
+  assert.deepEqual(
+    config.servers.map((server) => server.name),
+    ["custom"],
+  );
+});
+
+test("parses the older Zed command object", () => {
+  const config = parseConfigText(
+    JSON.stringify({
+      context_servers: {
+        demo: {
+          command: { path: "uvx", args: ["pkg"], env: { FROM_COMMAND: "1" } },
+          env: { FROM_ENTRY: "2" },
+        },
+      },
+    }),
+    FILE,
+  );
+  const demo = config.servers[0]!;
+  assert.equal(demo.command, "uvx");
+  assert.deepEqual(demo.args, ["pkg"]);
+  assert.deepEqual(demo.env, { FROM_COMMAND: "1", FROM_ENTRY: "2" });
+});
+
 test("parses opencode's flat mcp server map", () => {
   const config = parseConfigText(
     JSON.stringify({ mcp: { tools: { type: "local", command: ["npx", "pkg"] } } }),

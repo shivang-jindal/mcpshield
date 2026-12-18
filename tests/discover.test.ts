@@ -11,6 +11,10 @@ function tree(): string {
   writeJson(join(root, ".cursor", "mcp.json"), {});
   writeJson(join(root, ".vscode", "mcp.json"), {});
   writeJson(join(root, "sub", "deep", "mcp.json"), {});
+  writeJson(join(root, "mcp_config.json"), {});
+  writeJson(join(root, "sub", "cline_mcp_settings.json"), {});
+  writeJson(join(root, ".zed", "settings.json"), {});
+  writeJson(join(root, "settings.json"), {});
   writeJson(join(root, "notes.json"), {});
   writeJson(join(root, "node_modules", "dep", "mcp.json"), {});
   writeJson(join(root, ".git", "mcp.json"), {});
@@ -20,7 +24,7 @@ function tree(): string {
 test("finds known config names recursively", () => {
   const root = tree();
   const found = discoverConfigs(root);
-  assert.equal(found.length, 5);
+  assert.equal(found.length, 8);
   assert.ok(found.every((file) => file.startsWith(root)));
 });
 
@@ -28,6 +32,13 @@ test("ignores unrelated JSON files", () => {
   const root = tree();
   const found = discoverConfigs(root);
   assert.ok(!found.some((file) => file.endsWith("notes.json")));
+});
+
+test("discovers .zed/settings.json but not a plain settings.json", () => {
+  const root = tree();
+  const found = discoverConfigs(root);
+  assert.ok(found.some((file) => file.endsWith(join(".zed", "settings.json"))));
+  assert.ok(!found.some((file) => file.endsWith(join(root, "settings.json"))));
 });
 
 test("skips node_modules and .git", () => {
