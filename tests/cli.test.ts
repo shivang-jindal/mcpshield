@@ -149,6 +149,61 @@ test("an unknown --fail-on severity exits 2", () => {
   assert.match(result.stderr, /unknown severity .*--fail-on/);
 });
 
+function policyDir(policy: unknown, config: unknown): { dir: string; policy: string } {
+  const dir = tempDir("mcpshield-cli-policy-");
+  const policyPath = join(dir, "mcpshield.json");
+  writeJson(policyPath, policy);
+  writeJson(join(dir, "config", ".mcp.json"), config);
+  return { dir: join(dir, "config"), policy: policyPath };
+}
+
+const HIGH_ONLY = { mcpServers: { shell: { command: "bash", args: ["-c", "echo hi"] } } };
+
+test("a policy can raise the exit threshold", () => {
+  const { dir, policy } = policyDir({ failOn: "critical" }, HIGH_ONLY);
+  assert.equal(run([dir]).code, 1);
+  assert.equal(run([dir, "--policy", policy]).code, 0);
+});
+
+test("--fail-on wins over the policy failOn", () => {
+  const { dir, policy } = policyDir({ failOn: "critical" }, HIGH_ONLY);
+  assert.equal(run([dir, "--policy", policy, "--fail-on", "high"]).code, 1);
+});
+
+test("a policy can switch a rule off", () => {
+  const { dir, policy } = policyDir({ rules: { MCP002: "off" } }, HIGH_ONLY);
+  const result = run([dir, "--policy", policy]);
+  assert.equal(result.code, 0);
+  assert.doesNotMatch(result.stdout, /MCP002/);
+});
+
+test("a policy can lower a rule severity", () => {
+  const { dir, policy } = policyDir({ rules: { MCP002: "medium" } }, HIGH_ONLY);
+  const result = run([dir, "--policy", policy, "--json"]);
+  assert.equal(result.code, 0);
+  const parsed = JSON.parse(result.stdout) as {
+    findings: Array<{ rule: string; severity: string }>;
+    policy: { rules: Record<string, string> };
+  };
+  assert.equal(parsed.findings.find((finding) => finding.rule === "MCP002")!.severity, "medium");
+  assert.deepEqual(parsed.policy.rules, { MCP002: "medium" });
+});
+
+test("a missing policy file exits 2", () => {
+  const result = run([CLEAN, "--policy", join(tempDir("mcpshield-cli-policy-"), "nope.json")]);
+  assert.equal(result.code, 2);
+  assert.match(result.stderr, /policy file not found/);
+});
+
+test("an invalid policy file exits 2", () => {
+  const dir = tempDir("mcpshield-cli-policy-");
+  const policy = join(dir, "mcpshield.json");
+  writeJson(policy, { rules: { MCP999: "off" } });
+  const result = run([CLEAN, "--policy", policy]);
+  assert.equal(result.code, 2);
+  assert.match(result.stderr, /unknown rule "MCP999"/);
+});
+
 test("auto-discovery with no configs exits 0", () => {
   const result = run([], tempDir("mcpshield-cli-empty-"));
   assert.equal(result.code, 0);

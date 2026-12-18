@@ -163,6 +163,21 @@ export function renderText(result: AuditResult, options: RenderOptions): string 
     lines.push("");
   }
 
+  if (result.policy) {
+    const overrides = Object.keys(result.policy.rules).length;
+    const parts = [
+      overrides > 0 ? `${plural(overrides, "rule")} overridden` : undefined,
+      result.policy.suppressed > 0
+        ? `${plural(result.policy.suppressed, "finding")} suppressed`
+        : undefined,
+      result.policy.failOn ? `failOn ${result.policy.failOn}` : undefined,
+    ].filter(Boolean);
+    lines.push(
+      `policy: ${displayPath(options.cwd, result.policy.file)}${parts.length > 0 ? ` (${parts.join(", ")})` : ""}`,
+    );
+    lines.push("");
+  }
+
   const hidden = result.findings.length - visible.length;
   if (hidden > 0) {
     lines.push(
@@ -221,6 +236,14 @@ export function renderJson(result: AuditResult, options: RenderOptions): string 
       file: displayPath(options.cwd, error.file),
       message: error.message,
     })),
+    policy: result.policy
+      ? {
+          file: displayPath(options.cwd, result.policy.file),
+          failOn: result.policy.failOn,
+          rules: result.policy.rules,
+          suppressed: result.policy.suppressed,
+        }
+      : undefined,
     summary: {
       ...result.summary,
       failOn: options.failOn ?? FAIL_SEVERITY,

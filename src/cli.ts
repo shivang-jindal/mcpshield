@@ -13,10 +13,12 @@ import { parseArgs } from "node:util";
 import { discoverConfigs } from "./discover.ts";
 import { parseConfigText } from "./config.ts";
 import { audit, exitCodeFor } from "./audit.ts";
+import { applyPolicy, parsePolicy } from "./policy.ts";
 import { renderJson, renderText, type RenderOptions } from "./report.ts";
 import { FAIL_SEVERITY, parseSeverity } from "./severity.ts";
 import { VERSION } from "./version.ts";
-import type { ConfigError, ConfigFile } from "./types.ts";
+import type { ConfigError, ConfigFile, Severity } from "./types.ts";
+import type { Policy } from "./policy.ts";
 
 const USAGE = `mcpshield ${VERSION} - static audit for MCP server configs
 
@@ -30,6 +32,7 @@ Options:
   --json               Machine-readable JSON output
   --min-severity       Only show findings at or above: info, low, medium, high, critical
   --fail-on            Exit 1 at or above this severity (default: high)
+  --policy <file>      Policy file with per-rule severity overrides and failOn
   --fix-hints          Show a remediation hint under each finding
   -h, --help           Show this help
   -v, --version        Print the version
@@ -66,6 +69,7 @@ function main(argv: string[]): number {
         json: { type: "boolean" },
         "min-severity": { type: "string" },
         "fail-on": { type: "string" },
+        policy: { type: "string" },
         "fix-hints": { type: "boolean" },
         help: { type: "boolean", short: "h" },
         version: { type: "boolean", short: "v" },
@@ -96,12 +100,28 @@ function main(argv: string[]): number {
     );
   }
 
-  const failOn = parseSeverity(values["fail-on"] ?? FAIL_SEVERITY);
-  if (!failOn) {
-    return fail(
-      `unknown severity "${values["fail-on"]}" for --fail-on (expected info, low, medium, high or critical)`,
-    );
+  let cliFailOn: Severity | undefined;
+  if (values["fail-on"] !== undefined) {
+    cliFailOn = parseSeverity(values["fail-on"]);
+    if (!cliFailOn) {
+      return fail(
+        `unknown severity "${values["fail-on"]}" for --fail-on (expected info, low, medium, high or critical)`,
+      );
+    }
   }
+
+  let policy: Policy | undefined;
+  if (values.policy !== undefined) {
+    const policyPath = resolve(values.policy);
+    if (!existsSync(policyPath)) return fail(`policy file not found: ${policyPath}`);
+    try {
+      policy = parsePolicy(readFileSync(policyPath, "utf8"), policyPath);
+    } catch (error) {
+      return fail(error instanceof Error ? error.message : String(error));
+    }
+  }
+
+  const failOn = cliFailOn ?? policy?.failOn ?? FAIL_SEVERITY;
 
   const explicitPath = positionals.length === 1;
   const target = explicitPath ? resolve(positionals[0]!) : process.cwd();
@@ -151,7 +171,9 @@ function main(argv: string[]): number {
     }
   }
 
-  const result = audit(configs, { cwd: process.cwd(), errors });
+  const result = policy
+    ? applyPolicy(audit(configs, { cwd: process.cwd(), errors }), policy)
+    : audit(configs, { cwd: process.cwd(), errors });
   const rendered = options.json ? renderJson(result, options) : renderText(result, options);
   process.stdout.write(`${rendered}\n`);
   return exitCodeFor(result, failOn);

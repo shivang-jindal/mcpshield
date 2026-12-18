@@ -52,9 +52,21 @@ export interface AuditSummary {
   bySeverity: Record<Severity, number>;
 }
 
+/** Effective policy settings recorded on an audit result. */
+export interface PolicyInfo {
+  /** Absolute path of the policy file. */
+  file: string;
+  failOn?: Severity;
+  rules: Record<string, Severity | "off">;
+  /** Findings dropped because their rule is off. */
+  suppressed: number;
+}
+
 export interface AuditResult {
   configs: ConfigFile[];
   findings: Finding[];
   errors: ConfigError[];
   summary: AuditSummary;
+  /** Present when a policy file was applied. */
+  policy?: PolicyInfo;
 }

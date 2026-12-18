@@ -50,6 +50,22 @@ export function audit(configs: ConfigFile[], options: AuditOptions = {}): AuditR
   };
 }
 
+/** Rebuild an audit result around a different finding list (filter, suppress, re-rank). */
+export function withFindings(result: AuditResult, findings: Finding[]): AuditResult {
+  const bySeverity = emptySeverityCounts();
+  for (const finding of findings) bySeverity[finding.severity] += 1;
+  return {
+    ...result,
+    findings,
+    summary: {
+      ...result.summary,
+      findings: findings.length,
+      filesWithFindings: new Set(findings.map((finding) => finding.file)).size,
+      bySeverity,
+    },
+  };
+}
+
 /**
  * 0 - no findings at or above the failure threshold
  * 1 - at least one finding at or above the failure threshold (default: high)
