@@ -204,6 +204,67 @@ test("an invalid policy file exits 2", () => {
   assert.match(result.stderr, /unknown rule "MCP999"/);
 });
 
+function baselineDir(config: unknown): { dir: string; baseline: string } {
+  const dir = tempDir("mcpshield-cli-baseline-");
+  writeJson(join(dir, ".mcp.json"), config);
+  return { dir, baseline: join(dir, "mcpshield-baseline.json") };
+}
+
+test("--write-baseline records findings and then suppresses them", () => {
+  const { dir, baseline } = baselineDir(HIGH_ONLY);
+  const first = run([dir, "--baseline", baseline, "--write-baseline"]);
+  assert.equal(first.code, 0);
+  assert.match(first.stdout, /baseline written: 1 finding/);
+
+  const second = run([dir, "--baseline", baseline]);
+  assert.equal(second.code, 0);
+  assert.match(second.stdout, /baseline: .* \(1 suppressed\)/);
+});
+
+test("a finding that is not in the baseline still fails", () => {
+  const { dir, baseline } = baselineDir({ mcpServers: { api: { url: "http://example.com/mcp" } } });
+  assert.equal(run([dir, "--baseline", baseline, "--write-baseline"]).code, 0);
+
+  writeJson(join(dir, ".mcp.json"), HIGH_ONLY);
+  const result = run([dir, "--baseline", baseline]);
+  assert.equal(result.code, 1);
+  assert.match(result.stdout, /MCP002/);
+});
+
+test("--json includes baseline details", () => {
+  const { dir, baseline } = baselineDir(HIGH_ONLY);
+  run([dir, "--baseline", baseline, "--write-baseline"]);
+  const parsed = JSON.parse(run([dir, "--baseline", baseline, "--json"]).stdout) as {
+    baseline: { suppressed: number; stale: number; written: boolean };
+    findings: unknown[];
+  };
+  assert.equal(parsed.baseline.suppressed, 1);
+  assert.equal(parsed.baseline.stale, 0);
+  assert.equal(parsed.baseline.written, false);
+  assert.deepEqual(parsed.findings, []);
+});
+
+test("--write-baseline requires --baseline", () => {
+  const result = run([CLEAN, "--write-baseline"]);
+  assert.equal(result.code, 2);
+  assert.match(result.stderr, /--write-baseline requires --baseline/);
+});
+
+test("a missing baseline file exits 2", () => {
+  const result = run([CLEAN, "--baseline", join(tempDir("mcpshield-cli-baseline-"), "nope.json")]);
+  assert.equal(result.code, 2);
+  assert.match(result.stderr, /baseline file not found/);
+});
+
+test("an invalid baseline file exits 2", () => {
+  const dir = tempDir("mcpshield-cli-baseline-");
+  const baseline = join(dir, "baseline.json");
+  writeJson(baseline, { version: 1, findings: [{ rule: "MCP001" }] });
+  const result = run([CLEAN, "--baseline", baseline]);
+  assert.equal(result.code, 2);
+  assert.match(result.stderr, /findings\[0\]\.file must be a string/);
+});
+
 test("auto-discovery with no configs exits 0", () => {
   const result = run([], tempDir("mcpshield-cli-empty-"));
   assert.equal(result.code, 0);

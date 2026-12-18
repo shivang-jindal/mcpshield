@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { join } from "node:path";
-import { audit, exitCodeFor } from "../src/audit.ts";
+import { audit, exitCodeFor, withFindings } from "../src/audit.ts";
 import { renderJson, renderText, type RenderOptions } from "../src/report.ts";
 import type { AuditResult } from "../src/types.ts";
 import { fake, server, tempDir } from "./helpers.ts";
@@ -106,6 +106,26 @@ test("renderText says so when there is nothing to report", () => {
   const text = renderText(audit([]), options());
   assert.match(text, /No MCP config files found/);
   assert.match(text, /No findings/);
+});
+
+test("renderText explains that nothing is left because findings were suppressed", () => {
+  const result = withFindings(demoResult(), []);
+  const text = renderText(
+    result,
+    options({ baseline: { file: "/x/baseline.json", suppressed: 3, stale: 0, written: false } }),
+  );
+  assert.match(text, /No findings left after 3 suppressed findings/);
+  assert.match(text, /baseline: \/x\/baseline\.json \(3 suppressed\)/);
+});
+
+test("renderText reports a written baseline", () => {
+  const result = withFindings(demoResult(), []);
+  const text = renderText(
+    result,
+    options({ baseline: { file: "/x/baseline.json", suppressed: 3, stale: 1, written: true } }),
+  );
+  assert.match(text, /baseline written: 3 findings -> \/x\/baseline\.json/);
+  assert.match(text, /1 stale entry/);
 });
 
 test("exitCodeFor maps findings and errors to exit codes", () => {

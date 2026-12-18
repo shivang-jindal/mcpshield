@@ -12,3 +12,14 @@ export function displayPath(cwd: string, file: string): string {
   }
   return file.split(sep).join("/");
 }
+
+/**
+ * Always-relative path for stable storage (baselines): forward slashes, `..`
+ * when the file is above `fromDir`, and the absolute path only when the two
+ * live on different Windows drives.
+ */
+export function relativePath(fromDir: string, file: string): string {
+  const rel = relative(fromDir, file);
+  if (!rel || isAbsolute(rel)) return file.split(sep).join("/");
+  return rel.split(sep).join("/");
+}

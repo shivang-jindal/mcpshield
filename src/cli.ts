@@ -12,8 +12,9 @@ import { parseArgs } from "node:util";
 
 import { discoverConfigs } from "./discover.ts";
 import { parseConfigText } from "./config.ts";
-import { audit, exitCodeFor } from "./audit.ts";
+import { audit, exitCodeFor, withFindings } from "./audit.ts";
 import { applyPolicy, parsePolicy } from "./policy.ts";
+import { applyBaseline, readBaseline, writeBaseline } from "./baseline.ts";
 import { renderJson, renderText, type RenderOptions } from "./report.ts";
 import { FAIL_SEVERITY, parseSeverity } from "./severity.ts";
 import { VERSION } from "./version.ts";
@@ -33,6 +34,8 @@ Options:
   --min-severity       Only show findings at or above: info, low, medium, high, critical
   --fail-on            Exit 1 at or above this severity (default: high)
   --policy <file>      Policy file with per-rule severity overrides and failOn
+  --baseline <file>    Suppress findings recorded in a baseline file
+  --write-baseline     Replace the --baseline file with the current findings
   --fix-hints          Show a remediation hint under each finding
   -h, --help           Show this help
   -v, --version        Print the version
@@ -70,6 +73,8 @@ function main(argv: string[]): number {
         "min-severity": { type: "string" },
         "fail-on": { type: "string" },
         policy: { type: "string" },
+        baseline: { type: "string" },
+        "write-baseline": { type: "boolean" },
         "fix-hints": { type: "boolean" },
         help: { type: "boolean", short: "h" },
         version: { type: "boolean", short: "v" },
@@ -123,6 +128,10 @@ function main(argv: string[]): number {
 
   const failOn = cliFailOn ?? policy?.failOn ?? FAIL_SEVERITY;
 
+  if (values["write-baseline"] && values.baseline === undefined) {
+    return fail("--write-baseline requires --baseline <file>");
+  }
+
   const explicitPath = positionals.length === 1;
   const target = explicitPath ? resolve(positionals[0]!) : process.cwd();
   if (!existsSync(target)) {
@@ -152,13 +161,8 @@ function main(argv: string[]): number {
     color: Boolean(process.stdout.isTTY) && !("NO_COLOR" in process.env),
   };
 
-  if (files.length === 0) {
-    if (explicitPath) return fail(`no MCP config files found under ${target}`);
-    const empty = audit([], { cwd: process.cwd() });
-    process.stdout.write(
-      `${options.json ? renderJson(empty, options) : renderText(empty, options)}\n`,
-    );
-    return 0;
+  if (files.length === 0 && explicitPath) {
+    return fail(`no MCP config files found under ${target}`);
   }
 
   const configs: ConfigFile[] = [];
@@ -171,9 +175,32 @@ function main(argv: string[]): number {
     }
   }
 
-  const result = policy
-    ? applyPolicy(audit(configs, { cwd: process.cwd(), errors }), policy)
-    : audit(configs, { cwd: process.cwd(), errors });
+  let result = audit(configs, { cwd: process.cwd(), errors });
+  if (policy) result = applyPolicy(result, policy);
+
+  if (values.baseline !== undefined) {
+    const baselinePath = resolve(values.baseline);
+    const written = values["write-baseline"] ?? false;
+    try {
+      if (written) {
+        writeBaseline(baselinePath, result.findings);
+      } else if (!existsSync(baselinePath)) {
+        return fail(`baseline file not found: ${baselinePath}`);
+      }
+      const baseline = readBaseline(baselinePath);
+      const outcome = applyBaseline(result.findings, baseline, baselinePath);
+      result = withFindings(result, outcome.findings);
+      options.baseline = {
+        file: baselinePath,
+        suppressed: outcome.suppressed,
+        stale: outcome.stale,
+        written,
+      };
+    } catch (error) {
+      return fail(error instanceof Error ? error.message : String(error));
+    }
+  }
+
   const rendered = options.json ? renderJson(result, options) : renderText(result, options);
   process.stdout.write(`${rendered}\n`);
   return exitCodeFor(result, failOn);

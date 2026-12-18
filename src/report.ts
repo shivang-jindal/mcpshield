@@ -6,6 +6,13 @@ import { exitCodeFor } from "./audit.ts";
 import { FAIL_SEVERITY, rank, SEVERITIES } from "./severity.ts";
 import { VERSION } from "./version.ts";
 
+export interface BaselineInfo {
+  file: string;
+  suppressed: number;
+  stale: number;
+  written: boolean;
+}
+
 export interface RenderOptions {
   cwd: string;
   minSeverity: Severity;
@@ -14,6 +21,8 @@ export interface RenderOptions {
   color: boolean;
   /** Severity that makes the exit code 1. Defaults to high. */
   failOn?: Severity;
+  /** Baseline suppression details, when one was used. */
+  baseline?: BaselineInfo;
 }
 
 const ANSI: Record<Severity, string> = {
@@ -107,10 +116,13 @@ export function renderText(result: AuditResult, options: RenderOptions): string 
 
   if (visible.length === 0) {
     const hidden = result.findings.length;
+    const suppressed = (result.policy?.suppressed ?? 0) + (options.baseline?.suppressed ?? 0);
     lines.push(
       hidden > 0
         ? `No findings at or above ${options.minSeverity} (${hidden} lower-severity finding${hidden === 1 ? "" : "s"} hidden).`
-        : "No findings.",
+        : suppressed > 0
+          ? `No findings left after ${plural(suppressed, "suppressed finding")}.`
+          : "No findings.",
     );
     lines.push("");
   } else {
@@ -175,6 +187,18 @@ export function renderText(result: AuditResult, options: RenderOptions): string 
     lines.push(
       `policy: ${displayPath(options.cwd, result.policy.file)}${parts.length > 0 ? ` (${parts.join(", ")})` : ""}`,
     );
+    lines.push("");
+  }
+
+  if (options.baseline) {
+    const { file, suppressed, stale, written } = options.baseline;
+    const shown = displayPath(options.cwd, file);
+    if (written) lines.push(`baseline written: ${plural(suppressed, "finding")} -> ${shown}`);
+    const details = [
+      `${suppressed} suppressed`,
+      stale > 0 ? `${stale} stale ${stale === 1 ? "entry" : "entries"}` : undefined,
+    ].filter(Boolean);
+    lines.push(`baseline: ${shown} (${details.join(", ")})`);
     lines.push("");
   }
 
@@ -243,6 +267,9 @@ export function renderJson(result: AuditResult, options: RenderOptions): string 
           rules: result.policy.rules,
           suppressed: result.policy.suppressed,
         }
+      : undefined,
+    baseline: options.baseline
+      ? { ...options.baseline, file: displayPath(options.cwd, options.baseline.file) }
       : undefined,
     summary: {
       ...result.summary,
