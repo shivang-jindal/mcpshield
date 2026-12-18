@@ -7,9 +7,13 @@ const POWERSHELL = new Set(["powershell", "pwsh"]);
 const CMD = new Set(["cmd"]);
 
 /**
- * MCP002 - the server is launched through a shell with an interpolated string,
- * or an argument contains command substitution. Quoting bugs here turn a
- * config value into arbitrary code execution.
+ * MCP002 - the server is launched through a shell that executes a string.
+ *
+ * Command substitution (`$(...)`, backticks) is only flagged when the same
+ * invocation puts a shell in code-execution mode: stdio servers are spawned
+ * without a shell, so `args: ["$(whoami)"]` on `node` stays a literal string.
+ * Quoting bugs inside `sh -c` / `cmd /c` / `powershell -Command` are the real
+ * risk.
  */
 function interpolationReason(server: McpServer): string | undefined {
   if (server.kind !== "stdio" || !server.command) return undefined;
@@ -33,11 +37,6 @@ function interpolationReason(server: McpServer): string | undefined {
     ) {
       return `launches ${name} -Command, so an argument is executed as PowerShell`;
     }
-  }
-
-  for (const token of tokens.slice(1)) {
-    if (token.includes("$(")) return "contains $(...) command substitution in an argument";
-    if (token.includes("`")) return "contains backtick command substitution in an argument";
   }
 
   return undefined;

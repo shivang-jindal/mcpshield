@@ -26,17 +26,24 @@ test("MCP002 flags powershell -Command", () => {
   );
 });
 
-test("MCP002 flags $() command substitution", () => {
+test("MCP002 flags $() inside a shell command", () => {
   assert.equal(
-    findingsFor("MCP002", [server({ command: "node", args: ["$(whoami)"] })]).length,
+    findingsFor("MCP002", [server({ command: "sh", args: ["-c", "echo $(whoami)"] })]).length,
     1,
   );
 });
 
-test("MCP002 flags backtick command substitution", () => {
+test("MCP002 does not flag literal substitution without a shell", () => {
+  // stdio servers are spawned without a shell: node receives these verbatim.
+  for (const args of [["$(whoami)"], ["echo `id`"], ["--filter", "$(pwd)"]]) {
+    assert.equal(findingsFor("MCP002", [server({ command: "node", args })]).length, 0, args.join(" "));
+  }
+});
+
+test("MCP002 ignores a plain argument array on a shell", () => {
   assert.equal(
-    findingsFor("MCP002", [server({ command: "node", args: ["echo `id`"] })]).length,
-    1,
+    findingsFor("MCP002", [server({ command: "bash", args: ["script.sh", "$(whoami)"] })]).length,
+    0,
   );
 });
 
