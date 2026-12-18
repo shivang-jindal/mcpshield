@@ -16,7 +16,7 @@ credential risks in them. It never resolves a package, starts a server, or
 fetches a URL.
 
 ```bash
-npx mcpshield
+npx @nexhigh/mcpshield
 ```
 
 ## Why
@@ -47,10 +47,10 @@ Requires Node.js 24 or newer. Zero dependencies.
 
 ```bash
 # run it without installing
-npx mcpshield
+npx @nexhigh/mcpshield
 
 # or install the CLI
-npm install -g mcpshield
+npm install -g @nexhigh/mcpshield
 
 # or run the source directly (no build step)
 git clone https://github.com/shivang-jindal/mcpshield.git
@@ -61,15 +61,23 @@ node src/cli.ts --help
 ## Usage
 
 ```bash
-mcpshield [path] [--json] [--min-severity <level>] [--fix-hints]
+mcpshield [path] [--json | --sarif] [--min-severity <level>] [--fail-on <level>]
+          [--fix-hints] [--policy <file>] [--baseline <file> [--write-baseline]]
+          [--explain <rule>]
 ```
 
 | Flag | Meaning |
 |------|---------|
 | `path` | A config file or a directory to search. Defaults to auto-discovery in the current directory. |
 | `--json` | Machine-readable output. Secrets are still never printed. |
+| `--sarif` | SARIF 2.1.0 output for GitHub code scanning and other SARIF consumers. Cannot be combined with `--json`. |
 | `--min-severity <level>` | Only show findings at or above `info`, `low`, `medium`, `high` or `critical`. The exit code still reflects every finding. |
+| `--fail-on <level>` | Exit 1 at or above this severity (default `high`). Independent of `--min-severity`. |
 | `--fix-hints` | Print a remediation hint under each finding. |
+| `--policy <file>` | Apply a policy file with per-rule severity overrides, disabled rules and `failOn`. |
+| `--baseline <file>` | Suppress findings recorded in a baseline file. |
+| `--write-baseline` | Replace the `--baseline` file with the current findings, then apply it. |
+| `--explain <rule>` | Describe what a rule catches and how to fix it (works with `--json`). |
 | `-h, --help` | Usage. |
 | `-v, --version` | Version. |
 
@@ -77,8 +85,8 @@ Exit codes:
 
 | Code | Meaning |
 |------|---------|
-| `0` | No high or critical findings. |
-| `1` | At least one high or critical finding. |
+| `0` | No findings at or above the failure threshold (default: high). |
+| `1` | At least one finding at or above the failure threshold. |
 | `2` | Usage error, or a config could not be read/parsed. |
 
 ### What it discovers
@@ -87,12 +95,15 @@ With no path, mcpshield searches the current directory (up to 8 levels deep,
 skipping `node_modules`, `.git`, build output and virtualenvs) for:
 
 - `claude_desktop_config.json`
-- `.mcp.json`
+- `.mcp.json` (Claude Code and others)
 - `opencode.json` / `opencode.jsonc`
 - `.cursor/mcp.json`
 - `.vscode/mcp.json`
 - `.windsurf/mcp.json`
 - `mcp.json`
+- `mcp_config.json` (Windsurf's user config)
+- `mcp_settings.json`, `cline_mcp_settings.json` (Cline, Roo Code)
+- `.zed/settings.json` (Zed - a plain `settings.json` elsewhere is ignored)
 
 JSON and JSONC are both accepted (comments and trailing commas are stripped
 safely - a `//` inside a URL is not a comment).
@@ -102,16 +113,19 @@ Both common shapes are understood:
 - `mcpServers` (Claude Desktop, Cursor, Windsurf, `.mcp.json`)
 - `servers` (VS Code)
 - `mcp.servers` and opencode's flat `mcp` map (opencode)
+- `context_servers` (Zed; extension-provided entries without a command are skipped)
 
-Stdio servers (`command` / `args` / `env`), command arrays, `environment` as an
-alias of `env`, and remote servers (`url` / `headers`) are all normalized.
+Stdio servers (`command` / `args` / `env`), command arrays and objects
+(`command: ["npx", "pkg"]`, older Zed's `command: { path, args, env }`),
+`environment` as an alias of `env`, and remote servers (`url` / `headers`) are
+all normalized.
 
 ## Rules
 
 | ID | Severity | Catches |
 |----|----------|---------|
 | `MCP001` | medium | **Unpinned package** - `npx -y pkg`, `uvx pkg`, `bunx pkg` without an exact version. |
-| `MCP002` | high | **Shell interpolation** - `sh -c`, `bash -c`, `cmd /c`, `powershell -Command`, `$()` or backticks in args. |
+| `MCP002` | high | **Shell interpolation** - `sh -c`, `bash -c`, `cmd /c`, `powershell -Command` wrappers that execute a string as code. |
 | `MCP003` | medium | **Plaintext remote** - `http://` or `ws://` URLs (not `https://` / `wss://`). |
 | `MCP004` | high | **Plaintext secret** - API keys, GitHub/AWS/Slack/GitLab/Google tokens, JWTs, Bearer/Basic auth, credentials in URLs, or secret-looking values in env, headers and args. |
 | `MCP005` | high | **Dangerously broad filesystem access** - write access to `/`, a drive root, your home directory, or an ancestor of it; docker `-v /:` and `--mount source=/`. |
@@ -121,10 +135,13 @@ alias of `env`, and remote servers (`url` / `headers`) are all normalized.
 | `MCP009` | low | **Duplicate server** - the same server name means different things in different configs. |
 | `MCP010` | medium | **TLS verification disabled / code injection env** - `NODE_TLS_REJECT_UNAUTHORIZED=0`, `LD_PRELOAD`, `NODE_OPTIONS=--require`, `curl -k`, and friends. |
 
+Every rule explains itself: `mcpshield --explain MCP004` prints what it catches
+and how to fix it (add `--json` for a structured object).
+
 ## Sample report
 
 ```
-mcpshield 0.1.0  static audit of MCP configs - no server is ever executed
+mcpshield 0.2.0  static audit of MCP configs - no server is ever executed
 
 Audited 1 config, 3 servers
 
@@ -150,7 +167,7 @@ info         1
 total        6
 
 6 findings in 1 of 1 config (3 servers)
-exit 1 - at least one high or critical finding
+exit 1 - at least one finding at or above high
 ```
 
 `--fix-hints` adds a remediation line under each finding. `--json` returns the
@@ -159,7 +176,7 @@ same data as a stable object (abridged):
 ```json
 {
   "tool": "mcpshield",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "findings": [
     {
       "rule": "MCP006",
@@ -176,11 +193,104 @@ same data as a stable object (abridged):
     "findings": 6,
     "filesWithFindings": 1,
     "bySeverity": { "info": 1, "low": 0, "medium": 2, "high": 2, "critical": 1 },
+    "failOn": "high",
     "exitCode": 1,
     "shownFindings": 6
   }
 }
 ```
+
+## Policy file
+
+`--policy <file>` applies project settings from a JSONC file (comments and
+trailing commas are allowed):
+
+```json
+{
+  "failOn": "critical",
+  "rules": {
+    "MCP008": "off",
+    "MCP001": "low"
+  }
+}
+```
+
+- `rules.<id>`: a severity (`info` ... `critical`) replaces that rule's
+  severity for every finding; `"off"` drops its findings entirely.
+- `failOn`: the exit threshold, same as `--fail-on`. The flag wins when both
+  are set.
+- Unknown rule ids, unknown top-level keys and invalid severities are errors
+  (exit 2), so a typo cannot silently disable a rule.
+- A policy is only read when you pass `--policy` - auditing a directory never
+  changes because of a file elsewhere.
+
+## Baselines
+
+A baseline accepts the findings you already know about, so CI fails only on
+new ones:
+
+```bash
+# record everything the current tree reports
+mcpshield --baseline mcpshield-baseline.json --write-baseline
+
+# later: only findings that are not in the baseline fail the run
+mcpshield --baseline mcpshield-baseline.json
+```
+
+Entries match on rule, file, server and message - not line numbers or
+severity - so moving a server around the file keeps the entry valid. Paths are
+stored relative to the baseline file, so the same baseline works from any
+working directory. The report shows how many findings were suppressed and how
+many baseline entries are stale (match nothing any more). The exit code is
+computed after suppression.
+
+## SARIF and GitHub Actions
+
+`--sarif` emits SARIF 2.1.0 with rule metadata, severity levels and partial
+fingerprints:
+
+```bash
+npx @nexhigh/mcpshield --sarif > mcpshield.sarif
+```
+
+The repository is also a composite GitHub Action. Upload the SARIF to code
+scanning so findings appear in the Security tab and on pull requests:
+
+```yaml
+jobs:
+  mcpshield:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivang-jindal/mcpshield@main
+        with:
+          sarif-file: mcpshield.sarif
+        continue-on-error: true
+      - uses: github/codeql-action/upload-sarif@v3
+        if: always()
+        with:
+          sarif_file: mcpshield.sarif
+```
+
+Inputs: `path`, `fail-on`, `min-severity`, `policy`, `baseline`, `sarif-file`.
+
+## Pre-commit
+
+The repo ships a [pre-commit](https://pre-commit.com) hook definition:
+
+```yaml
+repos:
+  - repo: https://github.com/shivang-jindal/mcpshield
+    rev: v0.2.0
+    hooks:
+      - id: mcpshield
+```
+
+It needs Node.js 24+ on `PATH` and audits the repository root (auto-discovery)
+whenever a known MCP config changes.
 
 ## Safety
 
@@ -201,7 +311,8 @@ Secrets are never echoed in full: findings show a masked form such as
 2. **Parse** - strip JSONC comments and trailing commas without touching strings.
 3. **Normalize** - turn every supported config shape into the same server model.
 4. **Audit** - run each rule over the servers; rules are pure functions of the parsed data.
-5. **Report** - group by file and server, print a severity table, set the exit code.
+5. **Refine** - apply a policy and a baseline if asked, then re-rank and recount.
+6. **Report** - group by file and server, print a severity table, set the exit code.
 
 The TypeScript runs directly on Node 24+ via native type stripping. No build
 step, no `node_modules`, no dependencies.
@@ -214,19 +325,15 @@ node --test tests/*.test.ts
 npm test
 ```
 
-126 tests cover the JSONC parser, config normalization, discovery, the
-gitignore matcher, every rule, the report renderers and the CLI exit codes.
-Fixtures live in `tests/fixtures/` and are intentionally vulnerable - don't be
-surprised when auditing this repo reports them.
+203 tests cover the JSONC parser, config normalization, discovery, the
+gitignore matcher, every rule, policy and baseline handling, the report
+renderers, SARIF and the CLI exit codes. Fixtures live in `tests/fixtures/` and
+are intentionally vulnerable - don't be surprised when auditing this repo
+reports them.
 
 ## Roadmap
 
-- SARIF output for GitHub code scanning
-- A reusable GitHub Action and a pre-commit hook
-- Baseline / suppression file for accepted findings
-- Per-rule severity overrides in a `mcpshield.json` policy file
-- `--fail-on <level>` independent of the display filter
-- More client locations (Claude Code project config, Zed, JetBrains)
+- More client locations (Claude Code user config, JetBrains, Continue)
 - Rule contributions: one small module, one fixture, one test file
 
 ## Contributing

@@ -1,0 +1,59 @@
+name: mcpshield
+description: Static supply-chain and credential audit for MCP server configs
+author: shivang-jindal
+
+branding:
+  icon: shield
+  color: purple
+
+inputs:
+  path:
+    description: File or directory to audit.
+    required: false
+    default: "."
+  fail-on:
+    description: Exit 1 at or above this severity (info, low, medium, high, critical). Defaults to high.
+    required: false
+    default: ""
+  min-severity:
+    description: Only show findings at or above this severity.
+    required: false
+    default: ""
+  policy:
+    description: Path to a mcpshield.json policy file.
+    required: false
+    default: ""
+  baseline:
+    description: Path to a baseline suppression file.
+    required: false
+    default: ""
+  sarif-file:
+    description: Write SARIF 2.1.0 output to this file for github/codeql-action/upload-sarif.
+    required: false
+    default: ""
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v4
+      with:
+        node-version: "24"
+    - shell: bash
+      env:
+        INPUT_PATH: ${{ inputs.path }}
+        INPUT_FAIL_ON: ${{ inputs.fail-on }}
+        INPUT_MIN_SEVERITY: ${{ inputs.min-severity }}
+        INPUT_POLICY: ${{ inputs.policy }}
+        INPUT_BASELINE: ${{ inputs.baseline }}
+        INPUT_SARIF_FILE: ${{ inputs.sarif-file }}
+      run: |
+        args=( "$INPUT_PATH" )
+        if [ -n "$INPUT_FAIL_ON" ]; then args+=( --fail-on "$INPUT_FAIL_ON" ); fi
+        if [ -n "$INPUT_MIN_SEVERITY" ]; then args+=( --min-severity "$INPUT_MIN_SEVERITY" ); fi
+        if [ -n "$INPUT_POLICY" ]; then args+=( --policy "$INPUT_POLICY" ); fi
+        if [ -n "$INPUT_BASELINE" ]; then args+=( --baseline "$INPUT_BASELINE" ); fi
+        if [ -n "$INPUT_SARIF_FILE" ]; then
+          node "$GITHUB_ACTION_PATH/src/cli.ts" "${args[@]}" --sarif > "$INPUT_SARIF_FILE"
+        else
+          node "$GITHUB_ACTION_PATH/src/cli.ts" "${args[@]}"
+        fi

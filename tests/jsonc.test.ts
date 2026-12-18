@@ -60,6 +60,15 @@ test("parseJsonc throws on malformed JSON", () => {
   assert.throws(() => parseJsonc("{ nope"), /invalid JSON/);
 });
 
+test("parseJsonc handles CRLF and comments around trailing commas", () => {
+  const input = '{\r\n  "a": [1, 2, /* two */],\r\n  // done\r\n}\r\n';
+  assert.deepEqual(parseJsonc(input), { a: [1, 2] });
+});
+
+test("stripJsonComments handles a comment at end of file", () => {
+  assert.equal(stripJsonComments('{"a":1} // done'), '{"a":1} ');
+});
+
 test("parseJsonc throws on a comment-only document", () => {
   assert.throws(() => parseJsonc("// nothing here\n"), /invalid JSON/);
 });

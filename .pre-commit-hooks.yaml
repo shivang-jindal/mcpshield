@@ -1,0 +1,7 @@
+- id: mcpshield
+  name: mcpshield
+  description: Static supply-chain and credential audit for MCP server configs
+  entry: npx --yes @nexhigh/mcpshield
+  language: system
+  pass_filenames: false
+  files: '(^|/)(claude_desktop_config\.json|\.mcp\.json|opencode\.jsonc?|mcp(_config|_settings)?\.json|cline_mcp_settings\.json|\.zed[\\/]settings\.json)$'
