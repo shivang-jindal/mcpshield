@@ -17,6 +17,7 @@ import { applyPolicy, parsePolicy } from "./policy.ts";
 import { applyBaseline, readBaseline, writeBaseline } from "./baseline.ts";
 import { ALL_RULES } from "./rules/index.ts";
 import { renderJson, renderText, type RenderOptions } from "./report.ts";
+import { renderSarif } from "./sarif.ts";
 import { FAIL_SEVERITY, parseSeverity } from "./severity.ts";
 import { VERSION } from "./version.ts";
 import type { ConfigError, ConfigFile, Severity } from "./types.ts";
@@ -25,13 +26,14 @@ import type { Policy } from "./policy.ts";
 const USAGE = `mcpshield ${VERSION} - static audit for MCP server configs
 
 Usage:
-  mcpshield [path] [--json] [--min-severity <level>] [--fail-on <level>] [--fix-hints]
+  mcpshield [path] [--json | --sarif] [--min-severity <level>] [--fail-on <level>] [--fix-hints]
 
   path                 File or directory to audit. Defaults to auto-discovery
                        in the current directory.
 
 Options:
   --json               Machine-readable JSON output
+  --sarif              SARIF 2.1.0 output (GitHub code scanning)
   --min-severity       Only show findings at or above: info, low, medium, high, critical
   --fail-on            Exit 1 at or above this severity (default: high)
   --policy <file>      Policy file with per-rule severity overrides and failOn
@@ -109,6 +111,7 @@ function main(argv: string[]): number {
       strict: true,
       options: {
         json: { type: "boolean" },
+        sarif: { type: "boolean" },
         "min-severity": { type: "string" },
         "fail-on": { type: "string" },
         policy: { type: "string" },
@@ -136,6 +139,9 @@ function main(argv: string[]): number {
   }
   if (values.explain !== undefined) {
     return explain(values.explain, values.json ?? false);
+  }
+  if (values.sarif && values.json) {
+    return fail("--json and --sarif are mutually exclusive");
   }
   if (positionals.length > 1) {
     return fail("expected at most one path");
@@ -203,7 +209,6 @@ function main(argv: string[]): number {
     fixHints: values["fix-hints"] ?? false,
     color: Boolean(process.stdout.isTTY) && !("NO_COLOR" in process.env),
   };
-
   if (files.length === 0 && explicitPath) {
     return fail(`no MCP config files found under ${target}`);
   }
@@ -244,7 +249,11 @@ function main(argv: string[]): number {
     }
   }
 
-  const rendered = options.json ? renderJson(result, options) : renderText(result, options);
+  const rendered = values.sarif
+    ? renderSarif(result, options)
+    : options.json
+      ? renderJson(result, options)
+      : renderText(result, options);
   process.stdout.write(`${rendered}\n`);
   return exitCodeFor(result, failOn);
 }

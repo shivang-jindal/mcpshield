@@ -2,6 +2,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import type { Finding } from "./types.ts";
 import { relativePath } from "./paths.ts";
+import { fingerprintKey } from "./fingerprint.ts";
 
 /**
  * Baseline / suppression file.
@@ -43,16 +44,12 @@ function storedPath(baselineDir: string, file: string): string {
   return relativePath(baselineDir, file);
 }
 
-function keyOf(rule: string, file: string, server: string, message: string): string {
-  return [rule, file, server, message].join("\0");
-}
-
 function entryKey(entry: BaselineEntry): string {
-  return keyOf(entry.rule, entry.file, entry.server, entry.message);
+  return fingerprintKey(entry.rule, entry.file, entry.server, entry.message);
 }
 
 function findingKey(finding: Finding, baselineDir: string): string {
-  return keyOf(
+  return fingerprintKey(
     finding.rule,
     storedPath(baselineDir, finding.file),
     finding.server,

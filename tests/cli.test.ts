@@ -140,6 +140,24 @@ test("--json emits a machine-readable report", () => {
   assert.equal(parsed.summary.exitCode, 1);
 });
 
+test("--sarif emits a SARIF document", () => {
+  const result = run([DEMO, "--sarif"]);
+  assert.equal(result.code, 1);
+  const parsed = JSON.parse(result.stdout) as {
+    version: string;
+    runs: Array<{ tool: { driver: { name: string } }; results: unknown[] }>;
+  };
+  assert.equal(parsed.version, "2.1.0");
+  assert.equal(parsed.runs[0]!.tool.driver.name, "mcpshield");
+  assert.ok(parsed.runs[0]!.results.length > 0);
+});
+
+test("--json and --sarif cannot be combined", () => {
+  const result = run([DEMO, "--json", "--sarif"]);
+  assert.equal(result.code, 2);
+  assert.match(result.stderr, /mutually exclusive/);
+});
+
 test("--min-severity filters output but not the exit code", () => {
   const result = run([DEMO, "--json", "--min-severity", "critical"]);
   assert.equal(result.code, 1);
