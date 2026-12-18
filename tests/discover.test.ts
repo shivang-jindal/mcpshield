@@ -14,6 +14,10 @@ function tree(): string {
   writeJson(join(root, "mcp_config.json"), {});
   writeJson(join(root, "sub", "cline_mcp_settings.json"), {});
   writeJson(join(root, ".zed", "settings.json"), {});
+  writeJson(join(root, ".claude.json"), {});
+  writeJson(join(root, ".continue", "config.json"), {});
+  writeJson(join(root, ".gemini", "settings.json"), {});
+  writeJson(join(root, ".qwen", "settings.json"), {});
   writeJson(join(root, "settings.json"), {});
   writeJson(join(root, "notes.json"), {});
   writeJson(join(root, "node_modules", "dep", "mcp.json"), {});
@@ -24,7 +28,7 @@ function tree(): string {
 test("finds known config names recursively", () => {
   const root = tree();
   const found = discoverConfigs(root);
-  assert.equal(found.length, 8);
+  assert.equal(found.length, 12);
   assert.ok(found.every((file) => file.startsWith(root)));
 });
 
@@ -34,10 +38,14 @@ test("ignores unrelated JSON files", () => {
   assert.ok(!found.some((file) => file.endsWith("notes.json")));
 });
 
-test("discovers .zed/settings.json but not a plain settings.json", () => {
+test("discovers nested settings.json configs but not a plain settings.json", () => {
   const root = tree();
   const found = discoverConfigs(root);
-  assert.ok(found.some((file) => file.endsWith(join(".zed", "settings.json"))));
+  for (const dir of [".zed", ".gemini", ".qwen"]) {
+    assert.ok(found.some((file) => file.endsWith(join(dir, "settings.json"))), `missing ${dir}`);
+  }
+  assert.ok(found.some((file) => file.endsWith(join(".continue", "config.json"))));
+  assert.ok(found.some((file) => file.endsWith(".claude.json")));
   assert.ok(!found.some((file) => file.endsWith(join(root, "settings.json"))));
 });
 

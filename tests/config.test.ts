@@ -44,6 +44,26 @@ test("parses mcp.servers (opencode)", () => {
   assert.equal(config.servers[0]!.command, "node");
 });
 
+test("parses Claude Code's user config including project-scoped servers", () => {
+  const config = parseConfigText(
+    JSON.stringify({
+      mcpServers: { user: { command: "npx", args: ["user-pkg"] } },
+      projects: {
+        "/repo/app": { mcpServers: { project: { command: "node", args: ["x.js"] } } },
+        "/repo/empty": { history: [] },
+      },
+    }),
+    FILE,
+  );
+  assert.deepEqual(
+    config.servers.map((server) => [server.name, server.source]),
+    [
+      ["user", "mcpServers"],
+      ["project", 'projects["/repo/app"].mcpServers'],
+    ],
+  );
+});
+
 test("parses VS Code top-level servers", () => {
   const config = parseConfigText(
     JSON.stringify({ servers: { demo: { type: "stdio", command: "npx" } } }),

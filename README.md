@@ -95,6 +95,7 @@ With no path, mcpshield searches the current directory (up to 8 levels deep,
 skipping `node_modules`, `.git`, build output and virtualenvs) for:
 
 - `claude_desktop_config.json`
+- `.claude.json` (Claude Code user config, including `projects.<path>.mcpServers`)
 - `.mcp.json` (Claude Code and others)
 - `opencode.json` / `opencode.jsonc`
 - `.cursor/mcp.json`
@@ -103,6 +104,9 @@ skipping `node_modules`, `.git`, build output and virtualenvs) for:
 - `mcp.json`
 - `mcp_config.json` (Windsurf's user config)
 - `mcp_settings.json`, `cline_mcp_settings.json` (Cline, Roo Code)
+- `.continue/config.json` (Continue)
+- `.gemini/settings.json` (Gemini CLI)
+- `.qwen/settings.json` (Qwen Code)
 - `.zed/settings.json` (Zed - a plain `settings.json` elsewhere is ignored)
 
 JSON and JSONC are both accepted (comments and trailing commas are stripped
@@ -114,6 +118,7 @@ Both common shapes are understood:
 - `servers` (VS Code)
 - `mcp.servers` and opencode's flat `mcp` map (opencode)
 - `context_servers` (Zed; extension-provided entries without a command are skipped)
+- `projects.<path>.mcpServers` (Claude Code's user config)
 
 Stdio servers (`command` / `args` / `env`), command arrays and objects
 (`command: ["npx", "pkg"]`, older Zed's `command: { path, args, env }`),
@@ -343,7 +348,7 @@ reports them.
 
 ## Roadmap
 
-- More client locations (Claude Code user config, JetBrains, Continue)
+- More client locations (JetBrains) and TOML-based configs (Codex)
 - Rule contributions: one small module, one fixture, one test file
 
 ## Contributing

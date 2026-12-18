@@ -8,6 +8,7 @@ import { join, relative, resolve, sep } from "node:path";
  */
 export const CONFIG_NAMES: ReadonlySet<string> = new Set([
   "claude_desktop_config.json",
+  ".claude.json",
   ".mcp.json",
   "opencode.json",
   "opencode.jsonc",
@@ -19,10 +20,14 @@ export const CONFIG_NAMES: ReadonlySet<string> = new Set([
 
 /**
  * Paths relative to the discovery root, for config files whose name is too
- * generic to match anywhere (`settings.json` is everywhere; `.zed/settings.json`
- * is Zed's project MCP config).
+ * generic to match anywhere (`settings.json` is everywhere).
  */
-export const CONFIG_PATHS: ReadonlySet<string> = new Set([".zed/settings.json"]);
+export const CONFIG_PATHS: ReadonlySet<string> = new Set([
+  ".zed/settings.json",
+  ".continue/config.json",
+  ".gemini/settings.json",
+  ".qwen/settings.json",
+]);
 
 /** Directories that never contain a config worth auditing and can be huge. */
 const SKIP_DIRS: ReadonlySet<string> = new Set([

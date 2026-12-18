@@ -43,6 +43,7 @@ export interface ServerEntry {
  * - `mcp.servers`     opencode, per the documented shape
  * - `mcp.<name>`      opencode's flat server map (when `mcp.servers` is absent)
  * - `context_servers` Zed (`context_servers` in `.zed/settings.json`)
+ * - `projects.<path>.mcpServers` Claude Code's user config (`~/.claude.json`)
  *
  * A document may contain several; all are returned.
  */
@@ -62,6 +63,14 @@ export function extractServerEntries(doc: unknown): ServerEntry[] {
   addMap(doc.servers, "servers");
   // Zed's map also holds extension-provided servers, which have no command to audit.
   addMap(doc.context_servers, "context_servers", true);
+
+  // Claude Code's user config keeps project-scoped servers under projects.<path>.
+  if (isRecord(doc.projects)) {
+    for (const [projectPath, project] of Object.entries(doc.projects)) {
+      if (!isRecord(project)) continue;
+      addMap(project.mcpServers, `projects[${JSON.stringify(projectPath)}].mcpServers`);
+    }
+  }
 
   if (isRecord(doc.mcp)) {
     if (isRecord(doc.mcp.servers)) {

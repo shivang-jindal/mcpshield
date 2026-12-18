@@ -45,8 +45,9 @@ Options:
   -v, --version        Print the version
 
 Discovers:
-  claude_desktop_config.json, .mcp.json, opencode.json, opencode.jsonc,
-  .cursor/mcp.json, .vscode/mcp.json, .windsurf/mcp.json, mcp.json
+  claude_desktop_config.json, .claude.json, .mcp.json, opencode.json, opencode.jsonc,
+  .cursor/mcp.json, .vscode/mcp.json, .windsurf/mcp.json, mcp.json,
+  .continue/config.json, .gemini/settings.json, .qwen/settings.json
 
 Exit codes:
   0  no high or critical findings
