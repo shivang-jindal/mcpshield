@@ -42,6 +42,34 @@ test("MCP005 flags --mount source=/", () => {
   );
 });
 
+test("MCP005 flags inline --mount= and --volume=", () => {
+  for (const args of [
+    ["run", "--mount=type=bind,source=/,target=/host", "img"],
+    ["run", "--volume=/:/host", "img"],
+    ["run", "-v=/:/host", "img"],
+  ]) {
+    assert.equal(findingsFor("MCP005", [server({ command: "docker", args })]).length, 1, args.join(" "));
+  }
+});
+
+test("MCP005 flags any user's home root, not just this machine's", () => {
+  for (const path of ["/home/someone", "/Users/someone", "/root", "C:\\Users\\someone"]) {
+    assert.equal(
+      findingsFor("MCP005", [server({ command: "fs", args: ["--allow-write", path] })]).length,
+      1,
+      path,
+    );
+  }
+});
+
+test("MCP005 accepts a project directory inside a home directory", () => {
+  assert.equal(
+    findingsFor("MCP005", [server({ command: "fs", args: ["--allow-write", "/home/someone/project"] })])
+      .length,
+    0,
+  );
+});
+
 test("MCP005 flags a Windows drive root", () => {
   assert.equal(
     findingsFor("MCP005", [server({ command: "fs", args: ["--allow-write", "C:\\"] })]).length,

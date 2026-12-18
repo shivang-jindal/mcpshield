@@ -57,6 +57,48 @@ test("MCP004 flags a token passed in args", () => {
   );
 });
 
+test("MCP004 ignores long values under a secret-sounding name that are references", () => {
+  const findings = findingsFor("MCP004", [
+    server({
+      env: {
+        AUTH_TOKEN: "https://example.com/token",
+        PASSWORD: "required",
+        API_KEY: "/run/secrets/api-key",
+        TOKEN_URL: "https://example.com/token",
+        API_KEY_FILE: "/home/me/.config/key",
+        MONKEY: "bananas123",
+        RETRIES: "3",
+      },
+    }),
+  ]);
+  assert.deepEqual(findings, []);
+});
+
+test("MCP004 flags a credential passed as a flag value", () => {
+  const value = "abcdefgh12345678";
+  assert.equal(
+    findingsFor("MCP004", [
+      server({ command: "node", args: ["server.js", "--api-key", value] }),
+    ]).length,
+    1,
+  );
+  assert.equal(
+    findingsFor("MCP004", [
+      server({ command: "node", args: ["server.js", `--api-key=${value}`] }),
+    ]).length,
+    1,
+  );
+});
+
+test("MCP004 ignores ordinary flag values", () => {
+  assert.equal(
+    findingsFor("MCP004", [
+      server({ command: "node", args: ["server.js", "--log-level", "debug", "two words"] }),
+    ]).length,
+    0,
+  );
+});
+
 test("MCP004 never prints the full secret", () => {
   const secret = fake.openai();
   const findings = findingsFor("MCP004", [server({ env: { API_KEY: secret } })]);

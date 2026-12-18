@@ -17,8 +17,6 @@ const WRITE_FLAGS = new Set([
   "--allow-write-paths",
 ]);
 
-const VOLUME_FLAGS = new Set(["-v", "--volume", "--mount"]);
-
 function expandHome(value: string): string {
   const home = homedir();
   return value
@@ -50,6 +48,7 @@ export function isBroadPath(raw: string): boolean {
   const path = normalize(raw);
   if (!path) return false;
   if (isFilesystemRoot(path)) return true;
+  if (isUserHomeRoot(path)) return true;
 
   const home = normalize(homedir());
   if (path === home) return true;
@@ -59,11 +58,31 @@ export function isBroadPath(raw: string): boolean {
   return home.startsWith(prefix);
 }
 
+/**
+ * Machine-independent user roots: `/home/<name>`, `/Users/<name>`, `/root`,
+ * `C:\Users\<name>` and the parent directories. The scanned config may come
+ * from another machine, where comparing against this machine's homedir fails.
+ */
+function isUserHomeRoot(path: string): boolean {
+  if (looksWindows(path)) {
+    const normalized = win32.normalize(path).replace(/\\$/, "");
+    return /^[A-Za-z]:\\Users(?:\\[^\\]+)?$/i.test(normalized);
+  }
+  const normalized = posix.normalize(path);
+  if (normalized === "/root" || normalized === "/home" || normalized === "/Users") return true;
+  return /^\/(?:home|Users)\/[^/]+$/.test(normalized);
+}
+
 /** Host side of a docker-style `host:container[:opts]` volume spec. */
 function volumeHost(spec: string): string {
   const windows = /^([A-Za-z]:[\\/][^:]*)(?::.*)?$/.exec(spec);
   if (windows) return windows[1]!;
   return spec.split(":")[0] ?? "";
+}
+
+/** Host source of a `--mount` spec: `type=bind,source=/x,target=/y`. */
+function mountSource(spec: string): string | undefined {
+  return /(?:^|,)(?:source|src)=([^,]+)/.exec(spec)?.[1];
 }
 
 function broadPaths(server: McpServer): string[] {
@@ -74,31 +93,22 @@ function broadPaths(server: McpServer): string[] {
   for (let i = 0; i < args.length; i += 1) {
     const arg = args[i]!;
     const eq = arg.indexOf("=");
+    const flag = eq > 0 ? arg.slice(0, eq) : arg;
+    const inlineValue = eq > 0 ? arg.slice(eq + 1) : undefined;
 
-    if (eq > 0 && WRITE_FLAGS.has(arg.slice(0, eq))) {
-      const value = arg.slice(eq + 1);
-      if (isBroadPath(value)) found.push(value);
+    if (WRITE_FLAGS.has(flag)) {
+      const value = inlineValue ?? args[i + 1];
+      if (value !== undefined && isBroadPath(value)) found.push(value);
+      if (inlineValue === undefined && value !== undefined && !value.startsWith("-")) i += 1;
       continue;
     }
 
-    if (WRITE_FLAGS.has(arg)) {
-      const value = args[i + 1];
-      if (value && !value.startsWith("-") && isBroadPath(value)) found.push(value);
-      if (value && !value.startsWith("-")) i += 1;
-      continue;
-    }
-
-    if (VOLUME_FLAGS.has(arg)) {
-      const spec = args[i + 1];
-      if (!spec) continue;
-      if (arg === "--mount") {
-        const source = /(?:^|,)(?:source|src)=([^,]+)/.exec(spec)?.[1];
-        if (source && isBroadPath(source)) found.push(source);
-      } else {
-        const host = volumeHost(spec);
-        if (host && isBroadPath(host)) found.push(host);
-      }
-      i += 1;
+    if (flag === "-v" || flag === "--volume" || flag === "--mount") {
+      const spec = inlineValue ?? args[i + 1];
+      if (spec === undefined) continue;
+      const host = flag === "--mount" ? mountSource(spec) : volumeHost(spec);
+      if (host && isBroadPath(host)) found.push(host);
+      if (inlineValue === undefined) i += 1;
     }
   }
 

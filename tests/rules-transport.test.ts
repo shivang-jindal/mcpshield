@@ -53,6 +53,24 @@ test("MCP008 flags .local and docker hostnames", () => {
   assert.equal(findingsFor("MCP008", [remote("http://host.docker.internal:3000")]).length, 1);
 });
 
+test("MCP008 flags CGNAT, benchmarking and IPv4-mapped addresses", () => {
+  for (const url of [
+    "http://100.64.0.1",
+    "http://100.127.255.255",
+    "http://198.18.0.1",
+    "http://[::ffff:127.0.0.1]:3000",
+    "http://localhost.:3000",
+  ]) {
+    assert.equal(findingsFor("MCP008", [remote(url)]).length, 1, url);
+  }
+});
+
+test("MCP008 does not flag the public neighbours of private ranges", () => {
+  for (const url of ["https://100.128.0.1", "https://198.20.0.1"]) {
+    assert.equal(findingsFor("MCP008", [remote(url)]).length, 0, url);
+  }
+});
+
 test("MCP010 flags NODE_TLS_REJECT_UNAUTHORIZED=0", () => {
   const findings = findingsFor("MCP010", [
     server({ command: "node", env: { NODE_TLS_REJECT_UNAUTHORIZED: "0" } }),
@@ -112,6 +130,31 @@ test("MCP010 flags curl -k", () => {
   assert.equal(
     findingsFor("MCP010", [server({ command: "curl", args: ["-k", "https://x"] })]).length,
     1,
+  );
+});
+
+test("MCP010 flags curl -k inside a short-flag cluster", () => {
+  assert.equal(
+    findingsFor("MCP010", [server({ command: "curl", args: ["-fsSLk", "https://x"] })]).length,
+    1,
+  );
+  assert.equal(
+    findingsFor("MCP010", [server({ command: "curl", args: ["-fsSL", "https://x"] })]).length,
+    0,
+  );
+});
+
+test("MCP010 flags truthy git and npm TLS opt-outs", () => {
+  for (const env of [
+    { GIT_SSL_NO_VERIFY: "1" },
+    { GIT_SSL_NO_VERIFY: "yes" },
+    { NPM_CONFIG_STRICT_SSL: "0" },
+  ]) {
+    assert.equal(findingsFor("MCP010", [server({ command: "node", env })]).length, 1, JSON.stringify(env));
+  }
+  assert.equal(
+    findingsFor("MCP010", [server({ command: "node", env: { GIT_SSL_NO_VERIFY: "0" } })]).length,
+    0,
   );
 });
 

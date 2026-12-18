@@ -39,8 +39,50 @@ const VALUE_PATTERNS: ValuePattern[] = [
   { label: "credential in URL", re: /[a-z][a-z0-9+.-]*:\/\/[^\s/:@]+:[^\s/@]+@/i },
 ];
 
-const SECRET_NAME =
-  /(?:^|[^a-z])(?:api[_-]?key|apikey|access[_-]?key|secret|token|password|passwd|credential|authorization|private[_-]?key)(?:[^a-z]|$)/i;
+const SECRET_WORDS = new Set([
+  "key",
+  "apikey",
+  "secret",
+  "token",
+  "password",
+  "passwd",
+  "pass",
+  "credential",
+  "credentials",
+  "authorization",
+  "auth",
+]);
+
+/**
+ * Is this a name that would hold a secret? Only the last word counts, so
+ * `OPENAI_API_KEY` and `X-Api-Key` match while `TOKEN_URL`, `API_KEY_FILE` and
+ * `MONKEY` do not.
+ */
+export function secretNamedKey(key: string): boolean {
+  const words = key
+    .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
+    .split(/[^A-Za-z0-9]+/)
+    .filter(Boolean)
+    .map((word) => word.toLowerCase());
+  const last = words[words.length - 1];
+  return last !== undefined && SECRET_WORDS.has(last);
+}
+
+/**
+ * Values that are clearly a reference or setting rather than a credential, so
+ * a secret-sounding name alone is not enough to flag them.
+ */
+function looksLikeNonSecret(value: string): boolean {
+  const v = value.trim();
+  if (/^[a-z][a-z0-9+.-]*:\/\//i.test(v)) return true; // URL
+  if (/^(?:[A-Za-z]:[\\/]|\.{0,2}[\\/]|~[\\/])/.test(v)) return true; // path
+  if (/^\d+(?:\.\d+)*$/.test(v)) return true; // number or version
+  if (/^(?:true|false|null|none|enabled|disabled|required|optional|default|auto)$/i.test(v)) {
+    return true;
+  }
+  if (v.split(/\s+/).length >= 3) return true; // prose, not a value
+  return false;
+}
 
 function maskToken(value: string): string {
   const token = value.trim();
@@ -113,11 +155,34 @@ function scanValues(
     const pattern = patternHit(value);
     if (pattern) {
       hits.push({ location, label: pattern.label, masked: mask(value) });
-    } else if (checkName && SECRET_NAME.test(key) && value.trim().length >= 8 && !isPlaceholder(value)) {
+    } else if (
+      checkName &&
+      secretNamedKey(key) &&
+      value.trim().length >= 8 &&
+      !isPlaceholder(value) &&
+      !looksLikeNonSecret(value)
+    ) {
       hits.push({ location, label: `value for ${key}`, masked: mask(value) });
     }
   }
   return hits;
+}
+
+/** A credential passed as `--api-key <value>` or `--api-key=<value>`. */
+function secretArg(arg: string, previous: string | undefined): boolean {
+  const inline = /^--?[A-Za-z0-9-]+=(.+)$/.exec(arg);
+  if (inline) {
+    const flag = arg.slice(0, arg.indexOf("="));
+    return (
+      secretNamedKey(flag.replace(/^--?/, "")) &&
+      inline[1]!.length >= 8 &&
+      !isPlaceholder(inline[1]!) &&
+      !looksLikeNonSecret(inline[1]!)
+    );
+  }
+  if (!previous || !/^--?[A-Za-z0-9-]+$/.test(previous)) return false;
+  if (!secretNamedKey(previous.replace(/^--?/, ""))) return false;
+  return arg.length >= 8 && !arg.startsWith("-") && !isPlaceholder(arg) && !looksLikeNonSecret(arg);
 }
 
 /** Every plaintext-looking credential in a server's env, headers and args. */
@@ -131,6 +196,12 @@ export function detectSecrets(server: McpServer): SecretHit[] {
     const pattern = patternHit(arg);
     if (pattern) {
       hits.push({ location: `args[${index}]`, label: pattern.label, masked: mask(arg) });
+    } else if (secretArg(arg, server.args[index - 1])) {
+      hits.push({
+        location: `args[${index}]`,
+        label: `credential passed on the command line`,
+        masked: mask(arg),
+      });
     }
   });
 
