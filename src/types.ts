@@ -53,6 +53,15 @@ export interface AuditSummary {
 }
 
 /** Effective policy settings recorded on an audit result. */
+export interface AllowEntry {
+  /** MCP server name the entry applies to, exactly as written in the config. */
+  server: string;
+  /** Rule ids the entry accepts, or "all". */
+  rules: "all" | string[];
+  /** Why this server is trusted for those rules. Required. */
+  reason: string;
+}
+
 export interface PolicyInfo {
   /** Absolute path of the policy file. */
   file: string;
@@ -60,6 +69,10 @@ export interface PolicyInfo {
   rules: Record<string, Severity | "off">;
   /** Findings dropped because their rule is off. */
   suppressed: number;
+  /** The safe-server allowlist from the policy. */
+  allow: AllowEntry[];
+  /** Findings dropped because of the allowlist. */
+  allowed: number;
 }
 
 export interface AuditResult {

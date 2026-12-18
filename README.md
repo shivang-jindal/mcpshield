@@ -211,16 +211,26 @@ trailing commas are allowed):
   "rules": {
     "MCP008": "off",
     "MCP001": "low"
-  }
+  },
+  "allow": [
+    { "server": "github", "rules": ["MCP001"], "reason": "the wrapper pins the package before launch" },
+    { "server": "internal-fs", "reason": "runs inside a read-only sandbox" }
+  ]
 }
 ```
 
 - `rules.<id>`: a severity (`info` ... `critical`) replaces that rule's
   severity for every finding; `"off"` drops its findings entirely.
+- `allow`: a safe-server allowlist. Each entry names a server exactly as written
+  in the config, an optional list of rule ids (`"all"` when omitted) and a
+  required `reason`. Matching findings are dropped and counted as
+  `allowed` - separately from `suppressed` by `"off"` - in the text and JSON
+  reports. The reason is kept in the policy object so the trust decision stays
+  reviewable.
 - `failOn`: the exit threshold, same as `--fail-on`. The flag wins when both
   are set.
-- Unknown rule ids, unknown top-level keys and invalid severities are errors
-  (exit 2), so a typo cannot silently disable a rule.
+- Unknown rule ids, unknown top-level keys, unknown allowlist keys and invalid
+  severities are errors (exit 2), so a typo cannot silently disable a rule.
 - A policy is only read when you pass `--policy` - auditing a directory never
   changes because of a file elsewhere.
 

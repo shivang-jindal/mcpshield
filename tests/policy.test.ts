@@ -86,9 +86,73 @@ test("applyPolicy re-sorts after a severity change", () => {
   );
 });
 
+test("parses an allowlist with per-rule acceptance and a reason", () => {
+  const policy = parsePolicy(
+    `{
+      "allow": [
+        { "server": "github", "rules": ["MCP001"], "reason": "package pinned by our wrapper" },
+        { "server": "internal-fs", "reason": "runs in a sandbox" }
+      ]
+    }`,
+    FILE,
+  );
+  assert.deepEqual(policy.allow, [
+    { server: "github", rules: ["MCP001"], reason: "package pinned by our wrapper" },
+    { server: "internal-fs", rules: "all", reason: "runs in a sandbox" },
+  ]);
+});
+
+test("rejects a malformed allowlist entry", () => {
+  assert.throws(() => parsePolicy(`{ "allow": {} }`, FILE), /allow must be an array/);
+  assert.throws(() => parsePolicy(`{ "allow": ["github"] }`, FILE), /allow\[0\] must be an object/);
+  assert.throws(
+    () => parsePolicy(`{ "allow": [{ "server": "x", "reason": "ok", "extra": 1 }] }`, FILE),
+    /unknown key "extra"/,
+  );
+  assert.throws(
+    () => parsePolicy(`{ "allow": [{ "server": "", "reason": "ok" }] }`, FILE),
+    /server must be a non-empty/,
+  );
+  assert.throws(
+    () => parsePolicy(`{ "allow": [{ "server": "x" }] }`, FILE),
+    /reason must be a non-empty/,
+  );
+  assert.throws(
+    () => parsePolicy(`{ "allow": [{ "server": "x", "rules": [], "reason": "ok" }] }`, FILE),
+    /at least one rule/,
+  );
+  assert.throws(
+    () => parsePolicy(`{ "allow": [{ "server": "x", "rules": ["MCP999"], "reason": "ok" }] }`, FILE),
+    /unknown rule "MCP999"/,
+  );
+});
+
+test("applyPolicy drops only the allowlisted server and rule", () => {
+  const before = demo();
+  const result = applyPolicy(
+    before,
+    parsePolicy(`{ "allow": [{ "server": "installer", "rules": ["MCP002"], "reason": "audited" }] }`, FILE),
+  );
+  assert.ok(!result.findings.some((finding) => finding.rule === "MCP002"));
+  assert.ok(result.findings.some((finding) => finding.rule === "MCP006"));
+  assert.equal(result.policy?.allowed, 1);
+  assert.equal(result.policy?.suppressed, 0);
+  assert.equal(result.summary.findings, before.summary.findings - 1);
+});
+
+test("applyPolicy matches the server name exactly", () => {
+  const result = applyPolicy(
+    demo(),
+    parsePolicy(`{ "allow": [{ "server": "Installer", "reason": "case differs" }] }`, FILE),
+  );
+  assert.equal(result.policy?.allowed, 0);
+});
+
 test("applyPolicy records the policy on the result", () => {
   const result = applyPolicy(demo(), parsePolicy(`{ "failOn": "critical" }`, FILE));
   assert.equal(result.policy?.file, FILE);
   assert.equal(result.policy?.failOn, "critical");
   assert.equal(result.policy?.suppressed, 0);
+  assert.equal(result.policy?.allowed, 0);
+  assert.deepEqual(result.policy?.allow, []);
 });

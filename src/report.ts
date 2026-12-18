@@ -182,6 +182,9 @@ export function renderText(result: AuditResult, options: RenderOptions): string 
       result.policy.suppressed > 0
         ? `${plural(result.policy.suppressed, "finding")} suppressed`
         : undefined,
+      result.policy.allowed > 0
+        ? `${plural(result.policy.allowed, "finding")} allowlisted`
+        : undefined,
       result.policy.failOn ? `failOn ${result.policy.failOn}` : undefined,
     ].filter(Boolean);
     lines.push(
@@ -266,6 +269,8 @@ export function renderJson(result: AuditResult, options: RenderOptions): string 
           failOn: result.policy.failOn,
           rules: result.policy.rules,
           suppressed: result.policy.suppressed,
+          allow: result.policy.allow,
+          allowed: result.policy.allowed,
         }
       : undefined,
     baseline: options.baseline
