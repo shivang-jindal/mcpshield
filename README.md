@@ -354,9 +354,9 @@ node --test tests/*.test.ts
 npm test
 ```
 
-203 tests cover the JSONC parser, config normalization, discovery, the
+212 tests cover the JSONC parser, config normalization, discovery, the
 gitignore matcher, every rule, policy and baseline handling, the report
-renderers, SARIF and the CLI exit codes. Fixtures live in `tests/fixtures/` and
+renderers, SARIF, GitHub annotations and the CLI exit codes. Fixtures live in `tests/fixtures/` and
 are intentionally vulnerable - don't be surprised when auditing this repo
 reports them.
 
