@@ -158,6 +158,21 @@ test("--json and --sarif cannot be combined", () => {
   assert.match(result.stderr, /mutually exclusive/);
 });
 
+test("--github emits workflow annotations", () => {
+  const result = run([DEMO, "--github"]);
+  assert.equal(result.code, 1);
+  const lines = result.stdout.trim().split("\n");
+  assert.ok(lines.length > 0);
+  assert.ok(lines.every((line) => /^::(error|warning|notice) file=/.test(line)));
+  assert.match(lines[0] ?? "", /title=MCP\d{3} /);
+});
+
+test("--github cannot be combined with --json", () => {
+  const result = run([DEMO, "--github", "--json"]);
+  assert.equal(result.code, 2);
+  assert.match(result.stderr, /cannot be combined/);
+});
+
 test("--min-severity filters output but not the exit code", () => {
   const result = run([DEMO, "--json", "--min-severity", "critical"]);
   assert.equal(result.code, 1);

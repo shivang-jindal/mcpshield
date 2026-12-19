@@ -16,7 +16,7 @@ import { audit, exitCodeFor, withFindings } from "./audit.ts";
 import { applyPolicy, parsePolicy } from "./policy.ts";
 import { applyBaseline, readBaseline, writeBaseline } from "./baseline.ts";
 import { ALL_RULES } from "./rules/index.ts";
-import { renderJson, renderText, type RenderOptions } from "./report.ts";
+import { renderGithub, renderJson, renderText, type RenderOptions } from "./report.ts";
 import { renderSarif } from "./sarif.ts";
 import { FAIL_SEVERITY, parseSeverity } from "./severity.ts";
 import { VERSION } from "./version.ts";
@@ -26,7 +26,7 @@ import type { Policy } from "./policy.ts";
 const USAGE = `mcpshield ${VERSION} - static audit for MCP server configs
 
 Usage:
-  mcpshield [path] [--json | --sarif] [--min-severity <level>] [--fail-on <level>] [--fix-hints]
+  mcpshield [path] [--json | --sarif | --github] [--min-severity <level>] [--fail-on <level>] [--fix-hints]
 
   path                 File or directory to audit. Defaults to auto-discovery
                        in the current directory.
@@ -34,6 +34,7 @@ Usage:
 Options:
   --json               Machine-readable JSON output
   --sarif              SARIF 2.1.0 output (GitHub code scanning)
+  --github             GitHub Actions annotations (file-level)
   --min-severity       Only show findings at or above: info, low, medium, high, critical
   --fail-on            Exit 1 at or above this severity (default: high)
   --policy <file>      Policy file with per-rule severity overrides and failOn
@@ -113,6 +114,7 @@ function main(argv: string[]): number {
       options: {
         json: { type: "boolean" },
         sarif: { type: "boolean" },
+        github: { type: "boolean" },
         "min-severity": { type: "string" },
         "fail-on": { type: "string" },
         policy: { type: "string" },
@@ -143,6 +145,9 @@ function main(argv: string[]): number {
   }
   if (values.sarif && values.json) {
     return fail("--json and --sarif are mutually exclusive");
+  }
+  if (values.github && (values.json || values.sarif)) {
+    return fail("--github cannot be combined with --json or --sarif");
   }
   if (positionals.length > 1) {
     return fail("expected at most one path");
@@ -252,9 +257,11 @@ function main(argv: string[]): number {
 
   const rendered = values.sarif
     ? renderSarif(result, options)
-    : options.json
-      ? renderJson(result, options)
-      : renderText(result, options);
+    : values.github
+      ? renderGithub(result, options)
+      : options.json
+        ? renderJson(result, options)
+        : renderText(result, options);
   process.stdout.write(`${rendered}\n`);
   return exitCodeFor(result, failOn);
 }

@@ -61,7 +61,7 @@ node src/cli.ts --help
 ## Usage
 
 ```bash
-mcpshield [path] [--json | --sarif] [--min-severity <level>] [--fail-on <level>]
+mcpshield [path] [--json | --sarif | --github] [--min-severity <level>] [--fail-on <level>]
           [--fix-hints] [--policy <file>] [--baseline <file> [--write-baseline]]
           [--explain <rule>]
 ```
@@ -71,6 +71,7 @@ mcpshield [path] [--json | --sarif] [--min-severity <level>] [--fail-on <level>]
 | `path` | A config file or a directory to search. Defaults to auto-discovery in the current directory. |
 | `--json` | Machine-readable output. Secrets are still never printed. |
 | `--sarif` | SARIF 2.1.0 output for GitHub code scanning and other SARIF consumers. Cannot be combined with `--json`. |
+| `--github` | GitHub Actions workflow-command annotations (file-level). Cannot be combined with `--json` or `--sarif`. |
 | `--min-severity <level>` | Only show findings at or above `info`, `low`, `medium`, `high` or `critical`. The exit code still reflects every finding. |
 | `--fail-on <level>` | Exit 1 at or above this severity (default `high`). Independent of `--min-severity`. |
 | `--fix-hints` | Print a remediation hint under each finding. |
@@ -291,6 +292,19 @@ jobs:
 ```
 
 Inputs: `path`, `fail-on`, `min-severity`, `policy`, `baseline`, `sarif-file`.
+
+### GitHub annotations
+
+`--github` prints GitHub Actions workflow commands instead of a report:
+
+```text
+::error file=.mcp.json,title=MCP006 installer (critical)::pipes a downloaded script straight into an interpreter Fix: ...
+```
+
+`critical` and `high` map to `::error`, `medium` to `::warning`, `low` and
+`info` to `::notice`. Annotations are file-level: a config is JSON and
+mcpshield does not track line numbers. `--fix-hints` appends the remediation to
+the message. `--github` cannot be combined with `--json` or `--sarif`.
 
 ## Pre-commit
 

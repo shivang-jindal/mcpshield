@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { audit, exitCodeFor, withFindings } from "../src/audit.ts";
-import { renderJson, renderText, type RenderOptions } from "../src/report.ts";
+import { renderGithub, renderJson, renderText, type RenderOptions } from "../src/report.ts";
 import type { AuditResult } from "../src/types.ts";
 import { fake, server, tempDir } from "./helpers.ts";
 
@@ -133,4 +133,37 @@ test("exitCodeFor maps findings and errors to exit codes", () => {
   assert.equal(exitCodeFor(demoResult()), 1);
   const withError = audit([], { errors: [{ file: "/x/mcp.json", message: "invalid JSON" }] });
   assert.equal(exitCodeFor(withError), 2);
+});
+
+test("renderGithub emits one annotation per visible finding", () => {
+  const result = demoResult();
+  const lines = renderGithub(result, options()).split("\n");
+  assert.equal(lines.length, 3);
+  assert.ok(lines.every((line) => line.startsWith("::error ")), "critical and high map to error");
+  assert.match(lines[0] ?? "", /^::error file=.*\.mcp\.json,title=MCP006 installer \(critical\)::/);
+  assert.match(lines[0] ?? "", /Fix: /);
+
+  const noHints = renderGithub(result, options({ fixHints: false }));
+  assert.doesNotMatch(noHints, /Fix: /);
+
+  const criticalOnly = renderGithub(result, options({ minSeverity: "critical" }));
+  assert.equal(criticalOnly.split("\n").length, 1);
+});
+
+test("renderGithub maps lower severities and escapes workflow-command characters", () => {
+  const dir = tempDir("mcpshield-github-");
+  const result = withFindings(demoResult(), [
+    {
+      rule: "MCP001",
+      severity: "medium",
+      server: "s,1",
+      file: join(dir, "a:b.ts"),
+      message: "line1%line2\nnext",
+      fix: "do, it",
+    },
+    { rule: "MCP008", severity: "info", server: "api", file: join(dir, "c.ts"), message: "private host", fix: "check it" },
+  ]);
+  const lines = renderGithub(result, options({ cwd: dir, fixHints: false })).split("\n");
+  assert.equal(lines[0], "::warning file=a%3Ab.ts,title=MCP001 s%2C1 (medium)::line1%25line2%0Anext");
+  assert.match(lines[1] ?? "", /^::notice file=c\.ts,title=MCP008 api \(info\)::private host$/);
 });

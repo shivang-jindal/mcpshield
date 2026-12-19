@@ -227,6 +227,38 @@ export function renderText(result: AuditResult, options: RenderOptions): string 
   return lines.join("\n");
 }
 
+const GITHUB_LEVEL: Record<Severity, "error" | "warning" | "notice"> = {
+  critical: "error",
+  high: "error",
+  medium: "warning",
+  low: "notice",
+  info: "notice",
+};
+
+function escapeGithubData(value: string): string {
+  return value.replace(/%/g, "%25").replace(/\r/g, "%0D").replace(/\n/g, "%0A");
+}
+
+function escapeGithubProperty(value: string): string {
+  return escapeGithubData(value).replace(/:/g, "%3A").replace(/,/g, "%2C");
+}
+
+/**
+ * GitHub Actions workflow commands, one file-level annotation per visible
+ * finding. Config findings have no line number, so the file is the location.
+ */
+export function renderGithub(result: AuditResult, options: RenderOptions): string {
+  return visibleFindings(result, options.minSeverity)
+    .map((finding) => {
+      const level = GITHUB_LEVEL[finding.severity];
+      const title = escapeGithubProperty(`${finding.rule} ${finding.server} (${finding.severity})`);
+      const file = escapeGithubProperty(displayPath(options.cwd, finding.file));
+      const message = options.fixHints ? `${finding.message} Fix: ${finding.fix}` : finding.message;
+      return `::${level} file=${file},title=${title}::${escapeGithubData(message)}`;
+    })
+    .join("\n");
+}
+
 /** Machine-readable report. Secrets are never included: env/header values are key names only. */
 export function renderJson(result: AuditResult, options: RenderOptions): string {
   const visible = visibleFindings(result, options.minSeverity);
